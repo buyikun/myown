@@ -931,6 +931,9 @@ IP-CIDR,173.252.64.0/18,全球加速,no-resolve
 IP-CIDR,184.173.128.0/17,全球加速,no-resolve
 IP-CIDR,208.43.122.128/27,全球加速,no-resolve
 IP-ASN,32934,全球加速,no-resolve
+
+#mygo
+DOMAIN,mygo3.agagag.eu.org
 `;
 
 // Rule/unsure：尚未确定归属的域名
