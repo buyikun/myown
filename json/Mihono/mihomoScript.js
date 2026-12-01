@@ -235,6 +235,9 @@ DOMAIN,embycc.wybcs.work
 #mygo
 DOMAIN,mygo.agagag.eu.org
 DOMAIN,mygo2.agagag.eu.org
+
+#chef
+DOMAIN,xn--inrt1kowsjwjkrdbt8b.ibukifuko.tech
 `;
 
 // Rule/outdoor：境外流媒体、Plex/Emby、阅读与订阅站点
