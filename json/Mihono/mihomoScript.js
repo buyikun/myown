@@ -242,6 +242,9 @@ DOMAIN,xn--inrt1kowsjwjkrdbt8b.ibukifuko.tech
 #略略略
 DOMAIN,emby1.5671234.xyz
 DOMAIN,emby2.5671234.xyz
+
+#聚合小说
+IP-CIDR,43.139.147.103/32
 `;
 
 // Rule/outdoor：境外流媒体、Plex/Emby、阅读与订阅站点
