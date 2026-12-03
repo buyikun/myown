@@ -944,6 +944,11 @@ IP-ASN,32934,全球加速,no-resolve
 
 #mygo
 DOMAIN,mygo3.agagag.eu.org
+
+#cue
+DOMAIN-SUFFIX,cue.im
+DOMAIN-SUFFIX,manus.im
+DOMAIN-SUFFIX,manus.ai
 `;
 
 // Rule/unsure：尚未确定归属的域名
