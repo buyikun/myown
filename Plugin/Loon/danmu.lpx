@@ -1,5 +1,5 @@
 #!name = 弹幕本地优先
-#!desc = （构建 1204-17）拦截发往你弹幕服务地址的请求，优先用手机本地网络从 B 站、腾讯视频、优酷、爱奇艺直取弹幕（自动匹配与 danmu_api 同一套逻辑），搜索合并本地与服务器结果，任何失败自动放行回原服务。需要 MitM 证书；换用自己的弹幕服务地址时，把对应域名补进本插件的 MitM 名单即可。
+#!desc = （构建 1204-18）拦截发往你弹幕服务地址的请求，优先用手机本地网络从 B 站、腾讯视频、优酷、爱奇艺、芒果TV直取弹幕（自动匹配与 danmu_api 同一套逻辑），搜索合并本地与服务器结果，任何失败自动放行回原服务。需要 MitM 证书；换用自己的弹幕服务地址时，把对应域名补进本插件的 MitM 名单即可。
 #!author = buyikun
 #!homepage = https://github.com/buyikun/myown
 #!icon = https://raw.githubusercontent.com/buyikun/myown/main/icon/Danmu.png
@@ -14,10 +14,11 @@ BiliMode = select,"直连","代理","关闭",tag=B站弹幕,desc=本源取弹幕
 TencentMode = select,"直连","代理","关闭",tag=腾讯视频,desc=本源取弹幕方式：直连走手机网络；代理走下方策略组；关闭则该源不参与
 YoukuMode = select,"直连","代理","关闭",tag=优酷视频,desc=本源取弹幕方式：直连走手机网络；代理走下方策略组；关闭则该源不参与
 IqiyiMode = select,"直连","代理","关闭",tag=爱奇艺,desc=本源取弹幕方式：直连走手机网络；代理走下方策略组；关闭则该源不参与
+MangoMode = select,"直连","代理","关闭",tag=芒果TV,desc=本源取弹幕方式：直连走手机网络；代理走下方策略组；关闭则该源不参与
 ProxyPolicy = input,"",tag=代理策略名,desc=设为代理的源走此 Loon 策略组；留空回落直连
 
 [Script]
-http-request ^https?:\/\/.+?\/api\/v2\/(search\/(episodes|anime)|match|comment\/.+|bangumi\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,requires-body=true,timeout=60,argument=[{Enable},{ApiBase},{Marker},{MergeServer},{BiliMode},{TencentMode},{YoukuMode},{IqiyiMode},{ProxyPolicy}],tag=弹幕本地优先 1204-17
+http-request ^https?:\/\/.+?\/api\/v2\/(search\/(episodes|anime)|match|comment\/.+|bangumi\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,requires-body=true,timeout=60,argument=[{Enable},{ApiBase},{Marker},{MergeServer},{BiliMode},{TencentMode},{YoukuMode},{IqiyiMode},{MangoMode},{ProxyPolicy}],tag=弹幕本地优先 1204-18
 
 [Mitm]
 hostname = danmu.joll.cc.cd, vercel.buyikun.dpdns.org
