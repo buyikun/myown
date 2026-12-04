@@ -76,7 +76,7 @@ return s.replace(/\s+/g, " ").trim();
 
 (function main() {
 const url = ($request && $request.url) || "";
-console.log("[本地弹幕] 脚本已触发: " + url + " | 配置地址=" + API_BASE + " 启用=" + ENABLE);
+console.log("[本地弹幕] 构建 1204-3 | 脚本已触发: " + url + " | 配置地址=" + API_BASE + " 启用=" + ENABLE);
 if (!ENABLE) return pass();
 if (!url.startsWith(API_BASE)) {
 console.log("[本地弹幕] 地址未对上，放行");
