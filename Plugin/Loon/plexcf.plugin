@@ -1,6 +1,7 @@
 #!name=Plex改CF直连(修正版)
 #!desc=旧域名重定向到 CF 反代 /plex，保持直连
 #!author=ChatGPT
+#!icon=https://raw.githubusercontent.com/buyikun/myown/main/icon/Plex.png
 
 [Rule]
 # 强制直连
