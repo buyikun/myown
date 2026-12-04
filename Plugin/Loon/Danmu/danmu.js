@@ -1,8 +1,8 @@
 /*
-* 构建 1204-11（2026-12-04）
+* 构建 1204-12（2026-12-04）
 * 弹幕本地优先 · B 站源本地移植 + danmu_api v1.22.1 自动匹配核心逻辑移植
 * 返回形态逐字段与原项目 danmu_api 对齐；本地标题格式：标题(年份)【类型】from 本地。
-* 搜索合并本地与所填弹幕服务的结果（本地在前）；未命中自动放行回原服务。
+* 搜索合并本地与所填弹幕服务的结果（本地在前，可在插件参数里关闭）；未命中放行回原服务。
 */
 
 /**
@@ -1255,9 +1255,10 @@ return String(v).toLowerCase() === "true" || String(v) === "1";
 }
 var enabled = argOn(args.Enable, true);
 var markerOn = argOn(args.Marker, true);
+var mergeOn = argOn(args.MergeServer, true);
 var base = String(args.ApiBase || "https://danmu.joll.cc.cd/654321").replace(/\/+$/, "");
 var url = ($request && $request.url) || "";
-console.log("[本地弹幕] 构建 1204-11 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
+console.log("[本地弹幕] 构建 1204-12 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -1343,7 +1344,7 @@ $persistentStore.write(JSON.stringify(reg), REMOTE_KEY);
 }
 function fetchServerSearch() {
 return new Promise(function (resolve) {
-$httpClient.get({ url: url, timeout: 8000, policy: "DIRECT" }, function (err, resp, data) {
+$httpClient.get({ url: url, timeout: 4000, policy: "DIRECT" }, function (err, resp, data) {
 if (err || !data) { resolve(null); return; }
 try {
 var body = JSON.parse(data);
@@ -1354,7 +1355,7 @@ resolve(body && body.animes && body.animes.length ? body.animes : null);
 }
 
 function doSearch(keyword, light) {
-Promise.all([biliSearch(keyword), fetchServerSearch()]).then(function (pair) {
+Promise.all([biliSearch(keyword), mergeOn ? fetchServerSearch() : Promise.resolve(null)]).then(function (pair) {
 var local = pair[0], remote = pair[1];
 if (local || remote) {
 var out = [];
