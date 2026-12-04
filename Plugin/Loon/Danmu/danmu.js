@@ -1,6 +1,6 @@
 /*
-* 构建 1204-12（2026-12-04）
-* 弹幕本地优先 · B 站源本地移植 + danmu_api v1.22.1 自动匹配核心逻辑移植
+* 构建 1204-13（2026-12-04）
+* 弹幕本地优先 · B 站 + 腾讯视频源本地移植 + danmu_api v1.22.1 自动匹配核心逻辑移植
 * 返回形态逐字段与原项目 danmu_api 对齐；本地标题格式：标题(年份)【类型】from 本地。
 * 搜索合并本地与所填弹幕服务的结果（本地在前，可在插件参数里关闭）；未命中放行回原服务。
 */
@@ -818,6 +818,81 @@ function createBilibiliSource(net, options) {
     getComments: getComments
   };
 }
+function createTencentSource(net, options) {
+  var limit = options && Number(options.limit) > 0 ? Math.floor(Number(options.limit)) : 8000;
+  var searchUrl = "https://pbaccess.video.qq.com/trpc.videosearch.mobile_search.MultiTerminalSearch/MbSearch?vplatform=2";
+  var episodesUrl = "https://pbaccess.video.qq.com/trpc.universal_backend_service.page_server_rpc.PageServer/GetPageData?video_appid=3000010&vversion_name=8.2.96&vversion_platform=2";
+  var searchHeaders = { 'Content-Type':'application/json', 'Origin':'https://v.qq.com', 'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36', 'Accept':'application/json, text/plain, */*', 'Accept-Language':'zh-CN,zh;q=0.9,en;q=0.8', 'H38':'220496a1fb1498325e9be6d938', 'H42':'335a00a80ab9bbbef56793d8e7a97e87b9341dee34ebd83d61afc0cdb303214caaece3', 'Uk':'8e91af25d3af99d0f0640327e7307666', 'Cookie':'tvfe_boss_uuid=ee8f05103d59226f; pgv_pvid=3155633511; video_platform=2; ptag=v_qq_com; main_login=qq' };
+  var episodeHeaders = { 'Content-Type':'application/json', 'Origin':'https://v.qq.com', 'User-Agent':'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1', 'Accept':'application/json', 'Accept-Language':'zh-CN,zh;q=0.9' };
+  var danmuHeaders = { 'Content-Type':'application/json', 'User-Agent':'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36' };
+  function clean(value) { return String(value || '').replace(/<\/?em>/g, '').replace(/<[^>]+>/g, '').trim(); }
+  function json(value) { return typeof value === 'string' ? JSON.parse(value) : value; }
+  function payload(cid, context) { return { has_cache:1, page_params:{ req_from:'web_vsite', page_id:'vsite_episode_list', page_type:'detail_operation', id_type:'1', page_size:'', cid:cid, vid:'', lid:'', page_num:'', page_context:context, detail_page_type:'1' } }; }
+  function episodeName(p) {
+    var title = String(p.play_title || '').trim(), subtitle = String(p.video_subtitle || '').trim();
+    if (!title) { var union = String(p.union_title || p.title || '').trim(), match = union.match(/^(.*?)_0*(\d+)$/); title = match && match[1] ? match[1] + ' 第' + Number(match[2]) + '集' : union; if (/^\d+$/.test(title)) title = '第' + Number(title) + '集'; }
+    title = title.replace(/第0+(\d+)([集话回期])/g, '第$1$2');
+    return subtitle && title.indexOf(subtitle) < 0 ? title + ' ' + subtitle : title;
+  }
+  function extract(data) {
+    var out = [], modules = data && data.data && data.data.module_list_datas || [];
+    for (var i=0;i<modules.length;i++) { var md=modules[i].module_datas || []; for (var j=0;j<md.length;j++) { var items=md[j].item_data_lists && md[j].item_data_lists.item_datas || []; for (var k=0;k<items.length;k++) { var p=items[k].item_params; if (p && p.vid && p.is_trailer !== '1') out.push({ episodeId:p.vid, episodeTitle:episodeName(p) || p.vid }); } } }
+    return out;
+  }
+  async function getEpisodes(cid) {
+    var headers=Object.assign({}, episodeHeaders, { Referer:'https://v.qq.com/x/cover/'+cid+'.html' });
+    var data=json(await net.postJson(episodesUrl,payload(cid,'cid='+cid+'&detail_page_type=1&req_from=web_vsite&req_from_second_type=&req_type=0'),headers));
+    if (!data || data.ret !== 0 || !data.data) throw new Error('Tencent GetPageData API response: '+JSON.stringify(data));
+    var tabs=[], modules=data.data.module_list_datas || [];
+    for (var i=0;i<modules.length && !tabs.length;i++) { var md=modules[i].module_datas || []; for (var j=0;j<md.length && !tabs.length;j++) { var raw=md[j].module_params && md[j].module_params.tabs; if(raw) { try { tabs=JSON.parse(raw); } catch(e) { tabs=[]; } } } }
+    var eps=[];
+    if (!tabs.length) eps=extract(data);
+    else for (var t=0;t<tabs.length;t++) if(tabs[t].page_context) { var page=json(await net.postJson(episodesUrl,payload(cid,tabs[t].page_context),headers)); if(page && page.ret===0) eps=eps.concat(extract(page)); }
+    var seen={}; return eps.filter(function(ep){if(seen[ep.episodeId]) return false; seen[ep.episodeId]=true; return true;});
+  }
+  function getRows(data, keyword) {
+    var rows=[], area=data.data && data.data.areaBoxList || [];
+    for(var i=0;i<area.length;i++) if(area[i].boxId==='MainNeed' && Array.isArray(area[i].itemList)){rows=area[i].itemList;break;}
+    if(!rows.length && data.data && data.data.normalList && data.data.normalList.itemList) rows=data.data.normalList.itemList;
+    var seen={}; for(var j=0;j<rows.length;j++) if(rows[j] && rows[j].doc && rows[j].doc.id) seen[rows[j].doc.id]=true;
+    var q=String(keyword).replace(/\s/g,'').toLowerCase();
+    for(var b=0;b<area.length;b++) { var box=area[b], titles=box.boxTitle && box.boxTitle.boxTitles || []; var related=titles.some(function(x){var v=clean(x).replace(/\s/g,'');return v.indexOf('相关影视')>=0 || /^与.*相关$/.test(v) || (q && v.toLowerCase()===q);}); if(!related) continue;
+      var items=box.itemList || []; for(var k=0;k<items.length;k++){var item=items[k], title=clean(item.videoInfo && item.videoInfo.title).replace(/\s/g,'').toLowerCase(), id=item.doc && item.doc.id; if(id && !seen[id] && title.indexOf(q)>=0){rows.push(item);seen[id]=true;}}
+    }
+    return rows;
+  }
+  async function search(keyword) {
+    var headers=Object.assign({},searchHeaders,{Referer:'https://v.qq.com/x/search/?q='+encodeURIComponent(keyword)+'&stag=&smartbox_ab='});
+    var req={version:'25071701',clientType:1,filterValue:'',uuid:'0379274D-05A0-4EB6-A89C-878C9A460426',query:keyword,retry:0,pagenum:0,isPrefetch:true,pagesize:30,queryFrom:0,searchDatakey:'',transInfo:'',isneedQc:true,preQid:'',adClientInfo:'',extraInfo:{multi_terminal_pc:'1',themeType:'1',sugRelatedIds:'{}',appVersion:''}};
+    var data=json(await net.postJson(searchUrl,req,headers)); if(!data || data.ret!==0) throw new Error('Tencent MbSearch API response: '+JSON.stringify(data));
+    var rows=getRows(data,keyword), results=[], seen={}; var allowed=['电视剧','动漫','电影','纪录片','综艺','综艺节目'];
+    var rejected=['花絮','彩蛋','幕后','独家','解说','特辑','探班','拍摄','制作','导演','记录','回顾','盘点','混剪','解析','抢先'];
+    for(var i=0;i<rows.length;i++) { var item=rows[i] || {}, info=item.videoInfo || {}, cid=item.doc && item.doc.id, title=clean(info.title), type=info.typeName || '';
+      if(!cid || !title || !info.year || allowed.indexOf(type)<0 || type.indexOf('短剧')>=0 || info.subTitle==='全网搜' || info.playFlag===2 || (type==='电影' && rejected.some(function(w){return title.indexOf(w)>=0;}))) continue;
+      var sites=(info.playSites || []).concat(info.episodeSites || []); if(sites.length && !sites.some(function(s){return s.enName==='qq';})) continue; if(seen[cid]) continue; seen[cid]=true;
+      var episodes=await getEpisodes(cid); if(!episodes.length) continue;
+      var cover=info.coverDoc || {}, tags=(cover.richTags || []).map(function(x){return x && x.text || '';}).concat(cover.tags || []), mediaType=tags.some(function(x){return String(x).indexOf('3D')>=0;})?'3D'+type:(tags.some(function(x){return String(x).indexOf('2D')>=0;})?'2D'+type:type);
+      results.push({animeId:'tx'+cid,animeTitle:title,year:Number(info.year)||null,imageUrl:info.imgUrl||'',type:mediaType,episodes:episodes.map(function(ep){return {episodeId:cid+'|'+ep.episodeId,episodeTitle:ep.episodeTitle};})});
+    }
+    return results;
+  }
+  async function getComments(episodeId) {
+    var p=String(episodeId||'').split('|'); if(p.length!==2 || !p[0] || !p[1]) throw new Error('Invalid Tencent episodeId; expected cid|vid');
+    var cid=p[0], vid=p[1];
+    var infoHeaders={ 'Content-Type':'application/json', 'Origin':'https://v.qq.com', 'Referer':'https://v.qq.com/x/cover/'+vid+'.html', 'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' };
+    var infoUrl='https://vv.video.qq.com/getinfo?vids='+encodeURIComponent(vid)+'&platform=101001&charge=0&otype=json&defn=shd&defaultfmt=auto&defnpayver=0&spsrt=1';
+    try { await net.fetchText(infoUrl,infoHeaders); } catch(e) { /* duration is optional in the original source */ }
+    var base=json(await net.fetchJson('https://dm.video.qq.com/barrage/base/'+encodeURIComponent(vid),danmuHeaders));
+    var index=base && base.segment_index || {}, segments=Object.keys(index).map(function(key){var x=index[key];return {url:'https://dm.video.qq.com/barrage/segment/'+encodeURIComponent(vid)+'/'+x.segment_name};});
+    var comments=[];
+    for(var i=0;i<segments.length;i++){var data=json(await net.fetchJson(segments[i].url,danmuHeaders)), list=data && data.barrage_list || []; for(var j=0;j<list.length;j++){var item=list[j], style={}; if(item.content_style){try{style=JSON.parse(item.content_style);}catch(e){style={};}} var color=16777215; if(style.gradient_colors && style.gradient_colors.length) color=parseInt(String(style.gradient_colors[0]).replace('#',''),16); else if(style.color && style.color!=='ffffff') color=parseInt(String(style.color).replace('#',''),16); if(!Number.isFinite(color)) color=16777215; var mode=style.position===2?5:(style.position===3?4:1), time=(Number(item.time_offset)||0)/1000; comments.push({time:time,p:time+','+mode+','+color+',[qq]',m:String(item.content||'')});}}
+    comments.sort(function(a,b){return a.time-b.time;});
+    if(comments.length>limit){var sampled=[]; for(var n=0;n<limit;n++) sampled.push(comments[Math.floor(n*comments.length/limit)]); comments=sampled;}
+    return comments.map(function(x){return {p:x.p,m:x.m};});
+  }
+  return {search:search,getComments:getComments};
+}
+if(typeof module!=='undefined' && module.exports) module.exports=createTencentSource;
 /*
 * match-core.js — danmu_api v1.22.1 自动匹配核心逻辑的忠实移植
 * 来源：danmu_api/apis/dandan-api.js + utils/common-util.js + configs/envs.js 默认值
@@ -1121,7 +1196,7 @@ function parseFileName(fileName) {
 
 /* ============================================================
 * 宿主层：Loon $httpClient 网络注入 + 请求拦截 + 源路由
-* 本地源顺序：Bilibili（国内直连） -> 弹弹play 中转（海外，慢则跳过） -> 放行回源
+* 本地源：Bilibili + 腾讯视频（手机本地直取） -> 弹弹play 中转（海外，慢则跳过） -> 放行回源
 * episodeId 对外保持数字：本地映射表把数字 ID 换回 B 站的 ss|ep|cid 编码
 * ============================================================ */
 function b64encodeBytes(bytes) {
@@ -1161,6 +1236,15 @@ return typeof r.data === "string"? r.data: String(r.data || "");
 },
 fetchJson: function (url, headers) {
 return biliNet.fetchText(url, headers).then(function (t) { return JSON.parse(t);});
+},
+postJson: function (url, bodyObj, headers) {
+return new Promise(function (resolve, reject) {
+$httpClient.post({ url: url, headers: headers || {}, body: JSON.stringify(bodyObj), timeout: 15000, policy: "DIRECT" }, function (err, resp, data) {
+if (err) reject(new Error(String(err)));
+else if (resp && resp.status !== 200) reject(new Error("HTTP " + resp.status + " " + url));
+else { try { resolve(JSON.parse(data)); } catch (e) { reject(new Error("JSON 解析失败 " + url)); } }
+});
+});
 },
 fetchBase64: function (url, headers) {
 return httpGetRaw(url, headers, "arraybuffer", 20000).then(function (r) {
@@ -1256,9 +1340,10 @@ return String(v).toLowerCase() === "true" || String(v) === "1";
 var enabled = argOn(args.Enable, true);
 var markerOn = argOn(args.Marker, true);
 var mergeOn = argOn(args.MergeServer, true);
+var tencentOn = argOn(args.Tencent, true);
 var base = String(args.ApiBase || "https://danmu.joll.cc.cd/654321").replace(/\/+$/, "");
 var url = ($request && $request.url) || "";
-console.log("[本地弹幕] 构建 1204-12 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
+console.log("[本地弹幕] 构建 1204-13 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -1266,6 +1351,7 @@ return;
 }
 var rest = url.slice(base.length);
 var bili = createBilibiliSource(biliNet, { limit: 8000});
+var tencent = createTencentSource(biliNet, { limit: 8000});
 
 function emitSearch(animes, sourceName, light) {
 console.log("[本地弹幕] 搜索(" + sourceName + ")命中 " + animes.length + " 条");
@@ -1278,7 +1364,7 @@ return {
 animeId: c.animeId, bangumiId: String(c.animeId), animeTitle: c.animeTitle,
 aliases: [], type: c.type, typeDescription: c.typeDescription,
 imageUrl: c.imageUrl || "", startDate: "", episodeCount: (c.episodes || []).length,
-rating: 0, isFavorited: false, source: "bilibili"
+rating: 0, isFavorited: false, source: c.source || "bilibili"
 };
 });
 doneJSON({ errorCode: 0, success: true, errorMessage: "", animes: out});
@@ -1291,6 +1377,7 @@ var map = loadIdMap();
 var animes = results.slice(0, 10).map(function (a, idx) {
 return {
 __local: 1,
+source: "bilibili",
 animeId: (function () { var n = parseInt(String(a.animeId || "").replace(/\D/g, ""), 10); return n || (900000 + idx); })(),
 cleanTitle: a.animeTitle,
 animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (a.type || "\u52a8\u6f2b") + "\u3011from " + (markerOn ? "\u672c\u5730" : "bilibili"),
@@ -1307,6 +1394,36 @@ saveAnimeRegistry(animes);
 return animes;
 }).catch(function (e) {
 console.log("[本地弹幕] B站搜索失败: " + (e && e.message? e.message: e));
+return null;
+});
+}
+
+function tencentSearch(keyword) {
+return tencent.search(keyword).then(function (results) {
+if (!results ||!results.length) return null;
+var map = loadIdMap();
+var animes = results.slice(0, 10).map(function (a) {
+var normType = String(a.type || "tvseries").replace(/^[23]D/, "");
+return {
+__local: 1,
+source: "tencent",
+animeId: a.animeId,
+cleanTitle: a.animeTitle,
+animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (normType || "\u52a8\u6f2b") + "\u3011from " + (markerOn ? "\u672c\u5730" : "tencent"),
+type: normType || "tvseries",
+typeDescription: normType || "tvseries",
+imageUrl: a.imageUrl || "",
+episodes: (a.episodes || []).map(function (ep) {
+var parts = String(ep.episodeId || "").split("|");
+var url = parts.length === 2 ? "https://v.qq.com/x/cover/" + parts[0] + "/" + parts[1] + ".html" : "";
+return { episodeId: mintEpisodeId(map, ep.episodeId), episodeTitle: "\u3010qq\u3011" + ep.episodeTitle, url: url };
+})
+};
+});
+saveAnimeRegistry(animes);
+return animes;
+}).catch(function (e) {
+console.log("[本地弹幕] 腾讯搜索失败: " + (e && e.message? e.message: e));
 return null;
 });
 }
@@ -1355,13 +1472,16 @@ resolve(body && body.animes && body.animes.length ? body.animes : null);
 }
 
 function doSearch(keyword, light) {
-Promise.all([biliSearch(keyword), mergeOn ? fetchServerSearch() : Promise.resolve(null)]).then(function (pair) {
-var local = pair[0], remote = pair[1];
+Promise.all([biliSearch(keyword), tencentOn ? tencentSearch(keyword) : Promise.resolve(null), mergeOn ? fetchServerSearch() : Promise.resolve(null)]).then(function (triple) {
+var localB = triple[0], localT = triple[1], remote = triple[2];
+var local = null;
+if (localB || localT) local = (localB || []).concat(localT || []);
 if (local || remote) {
 var out = [];
 if (local) out = out.concat(local);
 if (remote) { saveRemoteIds(remote, !light); out = out.concat(remote); }
-emitSearch(out, local ? (remote ? "bilibili+server" : "bilibili") : "server", light);
+var label = (localB ? "bilibili" : "") + (localT ? (localB ? "+tencent" : "tencent") : "") + (remote ? (local ? "+server" : "server") : "");
+emitSearch(out, label || "server", light);
 return;
 }
 relaySearch(keyword).then(function (animes2) {
@@ -1376,7 +1496,7 @@ var mSearch = rest.match(/^\/api\/v2\/search\/episodes\?(.+)$/);
   var mSearchAnime = rest.match(/^\/api\/v2\/search\/anime\?(.+)$/);
 var mComment = rest.match(/^\/api\/v2\/comment\/(\d+)/);
 var mMatch = rest.match(/^\/api\/v2\/match/);
-var mBangumi = rest.match(/^\/api\/v2\/bangumi\/(\d+)/);
+var mBangumi = rest.match(/^\/api\/v2\/bangumi\/([0-9A-Za-z]+)/);
 
 if (mSearch || mSearchAnime) {
 var qs = (mSearch || mSearchAnime)[1];
@@ -1400,18 +1520,21 @@ var numId = mComment[1];
 var remoteIds = loadRemoteIds();
 if (remoteIds.episodes && remoteIds.episodes[numId]) { passThrough(); return;}
 var map = loadIdMap();
-var biliEp = map[numId];
-if (biliEp) {
-bili.getComments(biliEp).then(function (list) {
+var localEp = map[numId];
+if (localEp) {
+var src = localEp.indexOf("ss") === 0 ? bili : (localEp.indexOf("|") > 0 ? tencent : null);
+var srcName = src === tencent ? "腾讯" : "B站";
+if (!src) { passThrough(); return; }
+src.getComments(localEp).then(function (list) {
 var comments = (list || []).map(function (c, i) {
 var f = String(c.p || "").split(",");
 var t = parseFloat(f[0]) || 0;
-return { cid: i + 1, p: t + "," + (f[1] || "1") + "," + (f[2] || "16777215") + ",[bilibili]", m: c.m, t: t};
+return { cid: i + 1, p: t.toFixed(2) + "," + (f[1] || "1") + "," + (f[2] || "16777215") + "," + (f[3] || "[bilibili]"), m: c.m, t: t};
 });
-console.log("[本地弹幕] B站弹幕返回 " + comments.length + " 条");
+console.log("[本地弹幕] " + srcName + "弹幕返回 " + comments.length + " 条");
 doneJSON({ errorCode: 0, success: true, errorMessage: "", count: comments.length, comments: comments});
 }).catch(function (e) {
-console.log("[本地弹幕] B站弹幕失败，放行: " + (e && e.message? e.message: e));
+console.log("[本地弹幕] 本地弹幕失败，放行: " + (e && e.message? e.message: e));
 passThrough();
 });
 return;
@@ -1430,7 +1553,8 @@ if (mBangumi) {
 var reg = loadAnimeRegistry();
 var entry = reg[mBangumi[1]];
 if (entry && entry.episodes && entry.episodes.length) {
-var aid = parseInt(mBangumi[1], 10);
+var aidNum = parseInt(mBangumi[1], 10);
+var aid = aidNum ? aidNum : mBangumi[1];
 console.log("[本地弹幕] 本地 bangumi: " + entry.animeTitle + " 共" + entry.episodes.length + "集");
 doneJSON({
 errorCode: 0, success: true, errorMessage: "",
@@ -1457,7 +1581,8 @@ if (pf.preferredPlatform && !/bilibili/i.test(pf.preferredPlatform)) { passThrou
 var parsed = extractTitleSeasonEpisode(pf.cleanFileName);
 var title = parsed.title;
 if (!title) { passThrough(); return;}
-biliSearch(title).then(function (animes) {
+Promise.all([biliSearch(title), tencentOn ? tencentSearch(title) : Promise.resolve(null)]).then(function (pair) {
+var animes = (pair[0] || []).concat(pair[1] || []);
 var cleanAnimes = (animes || []).map(function (a) {
 var c = {};
 for (var k in a) c[k] = a[k];
