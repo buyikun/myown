@@ -1,8 +1,8 @@
 /*
-* 弹幕本地优先 · 构建 1204-22（2026-12-05）
+* 弹幕本地优先 · 构建 1204-23（2026-12-05）
 * 拦截发往所填弹幕服务地址的 search/match/comment，优先从手机本地网络直取
 * 哔哩哔哩/腾讯/优酷/爱奇艺/芒果TV 五源弹幕（移植自 danmu_api v1.22.1），未命中放行回源。
-* 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名；发布版无个人配置，示例地址为弹弹play 官方地址。
+* 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置，示例地址为弹弹play 官方地址。
 */
 
 /**
@@ -885,7 +885,9 @@ function createTencentSource(net, options) {
     var base=json(await net.fetchJson('https://dm.video.qq.com/barrage/base/'+encodeURIComponent(vid),danmuHeaders));
     var index=base && base.segment_index || {}, segments=Object.keys(index).map(function(key){var x=index[key];return {url:'https://dm.video.qq.com/barrage/segment/'+encodeURIComponent(vid)+'/'+x.segment_name};});
     var comments=[];
-    for(var i=0;i<segments.length;i++){var data=json(await net.fetchJson(segments[i].url,danmuHeaders)), list=data && data.barrage_list || []; for(var j=0;j<list.length;j++){var item=list[j], style={}; if(item.content_style){try{style=JSON.parse(item.content_style);}catch(e){style={};}} var color=16777215; if(style.gradient_colors && style.gradient_colors.length) color=parseInt(String(style.gradient_colors[0]).replace('#',''),16); else if(style.color && style.color!=='ffffff') color=parseInt(String(style.color).replace('#',''),16); if(!Number.isFinite(color)) color=16777215; var mode=style.position===2?5:(style.position===3?4:1), time=(Number(item.time_offset)||0)/1000; comments.push({time:time,p:time+','+mode+','+color+',[qq]',m:String(item.content||'')});}}
+    var segResults=new Array(segments.length);
+    for(var b=0;b<segments.length;b+=6){var jobs=[];for(var k=b;k<Math.min(b+6,segments.length);k++)(function(idx){jobs.push(net.fetchJson(segments[idx].url,danmuHeaders).then(function(d){segResults[idx]=d;}).catch(function(){segResults[idx]=null;}));})(k);await Promise.all(jobs);}
+    for(var i=0;i<segments.length;i++){var data=json(segResults[i]), list=data && data.barrage_list || []; for(var j=0;j<list.length;j++){var item=list[j], style={}; if(item.content_style){try{style=JSON.parse(item.content_style);}catch(e){style={};}} var color=16777215; if(style.gradient_colors && style.gradient_colors.length) color=parseInt(String(style.gradient_colors[0]).replace('#',''),16); else if(style.color && style.color!=='ffffff') color=parseInt(String(style.color).replace('#',''),16); if(!Number.isFinite(color)) color=16777215; var mode=style.position===2?5:(style.position===3?4:1), time=(Number(item.time_offset)||0)/1000; comments.push({time:time,p:time+','+mode+','+color+',[qq]',m:String(item.content||'')});}}
     comments.sort(function(a,b){return a.time-b.time;});
     if(comments.length>limit){var sampled=[]; for(var n=0;n<limit;n++) sampled.push(comments[Math.floor(n*comments.length/limit)]); comments=sampled;}
     return comments.map(function(x){return {p:x.p,m:x.m};});
@@ -958,6 +960,7 @@ function sample(items, limit) {
 function createYoukuSource(net, options) {
   options = options || {};
   const limit = options.limit == null ? 8000 : Math.max(0, Number(options.limit) || 0);
+  const store = (options && options.store) || null;
   async function fetchEpisodes(showId) {
     const url = page => 'https://openapi.youku.com/v2/shows/videos.json?client_id=' + CLIENT_ID + '&package=com.huawei.hwvplayer.youku&ext=show&show_id=' + encodeURIComponent(showId) + '&page=' + page + '&count=100';
     const first = parseJson(await net.fetchJson(url(1), { 'User-Agent': SEARCH_UA }));
@@ -1003,45 +1006,77 @@ function createYoukuSource(net, options) {
     const vid = ids[1];
     const info = parseJson(await net.fetchJson('https://openapi.youku.com/v2/videos/show.json?client_id='+CLIENT_ID+'&video_id='+encodeURIComponent(vid)+'&package=com.huawei.hwvplayer.youku&ext=show', { 'Content-Type':'application/json', 'User-Agent':DANMU_UA }));
     if (!info || !(Number(info.duration)>0)) return [];
-    let cna = '';
-    try { const text = await net.fetchText('https://log.mmstat.com/eg.js', { 'Content-Type':'application/json', 'User-Agent':DANMU_UA }); const match = String(text).match(/etag\s*[:=]\s*["']?([^"'\s]+)/i); if(match)cna=match[1]; } catch (_) {}
-    if (!cna) {
-      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-      for (let i = 0; i < 24; i++) cna += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    let cookies = '';
-    if (typeof net.fetchRaw === 'function') {
-      const raw = await net.fetchRaw('https://acs.youku.com/h5/mtop.com.youku.aplatform.weakget/1.0/?jsv=2.5.1&appKey=24679788', { 'Content-Type':'application/json', 'User-Agent':DANMU_UA });
-      const rh = (raw && raw.headers) || {};
-      for (const k in rh) { if (String(k).toLowerCase() === 'set-cookie') { cookies = rh[k]; break; } }
-    } else {
-      const tokenResponse = await net.fetchText('https://acs.youku.com/h5/mtop.com.youku.aplatform.weakget/1.0/?jsv=2.5.1&appKey=24679788', { 'Content-Type':'application/json', 'User-Agent':DANMU_UA });
-      const h = headersOf(tokenResponse); cookies = h['set-cookie'] || h['Set-Cookie'] || '';
-    }
-    const cookie = (Array.isArray(cookies)?cookies.join(';'):String(cookies));
-    const tk = cookie.match(/_m_h5_tk=([^;]+)/), enc = cookie.match(/_m_h5_tk_enc=([^;]+)/);
-    if (!tk || !enc) throw new Error('Youku mtop token missing from response headers');
-    const comments = [];
-    for (let mat=0;mat<=Math.floor(Number(info.duration)/60);mat++) {
-      const message = { ctime:Date.now(), ctype:10004, cver:'v1.0', guid:cna, mat:mat, mcount:1, pid:0, sver:'3.1.0', type:1, vid:vid };
-      const encoded = base64(unescape(encodeURIComponent(JSON.stringify(message))));
-      message.msg = encoded; message.sign = md5(encoded+'MkmC9SoIw6xCkSKHhJ7b5D2r51kBiREr');
-      const body = JSON.stringify(message), timestamp = Date.now();
-      const params = { jsv:'2.5.6', appKey:APP_KEY, t:timestamp, sign:md5([tk[1].slice(0,32),timestamp,APP_KEY,body].join('&')), api:'mopen.youku.danmu.list', v:'1.0', type:'originaljson', dataType:'jsonp', timeout:'20000', jsonpIncPrefix:'utility' };
-      const url = 'https://acs.youku.com/h5/mopen.youku.danmu.list/1.0/?'+query(params);
-      const formBody = 'data=' + encodeURIComponent(body);
-      const danmuHeaders = { Cookie:'_m_h5_tk='+tk[1]+';_m_h5_tk_enc='+enc[1]+';', Referer:'https://v.youku.com', 'Content-Type':'application/x-www-form-urlencoded', 'User-Agent':DANMU_UA };
-      const response = parseJson(typeof net.postForm === 'function' ? await net.postForm(url, formBody, danmuHeaders) : await net.postJson(url, { data:body }, danmuHeaders));
-      if (response && Array.isArray(response.ret) && response.ret.length && !/^SUCCESS/.test(String(response.ret[0]))) throw new Error('Youku danmaku API: ' + response.ret.join('; '));
-      const result = response && response.data && response.data.result; if (!result) continue;
-      const parsed = typeof result==='string' ? JSON.parse(result) : result;
-      if (String(parsed.code)==='-1' || !parsed.data || !Array.isArray(parsed.data.result)) continue;
-      for (const item of parsed.data.result) {
-        let prop={}; try { prop=item.propertis ? JSON.parse(item.propertis) : {}; } catch (_) {}
-        const position=Number(prop.pos), mode=position===1?5:position===2?4:1;
-        const time=Number(item.playat)/1000||0, color=prop.color==null?16777215:(typeof prop.color==='string'?parseInt(prop.color,10):prop.color);
-        if(typeof item.content==='string') comments.push({ time:time, p:time+','+mode+','+color+',[youku]', m:item.content });
+    async function fetchTokenInfo() {
+      let cna = '';
+      try { const text = await net.fetchText('https://log.mmstat.com/eg.js', { 'Content-Type':'application/json', 'User-Agent':DANMU_UA }); const match = String(text).match(/etag\s*[:=]\s*["']?([^"'\s]+)/i); if(match)cna=match[1]; } catch (_) {}
+      if (!cna) {
+        const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+        for (let i = 0; i < 24; i++) cna += chars.charAt(Math.floor(Math.random() * chars.length));
       }
+      let cookies = '';
+      if (typeof net.fetchRaw === 'function') {
+        const raw = await net.fetchRaw('https://acs.youku.com/h5/mtop.com.youku.aplatform.weakget/1.0/?jsv=2.5.1&appKey=24679788', { 'Content-Type':'application/json', 'User-Agent':DANMU_UA });
+        const rh = (raw && raw.headers) || {};
+        for (const k in rh) { if (String(k).toLowerCase() === 'set-cookie') { cookies = rh[k]; break; } }
+      } else {
+        const tokenResponse = await net.fetchText('https://acs.youku.com/h5/mtop.com.youku.aplatform.weakget/1.0/?jsv=2.5.1&appKey=24679788', { 'Content-Type':'application/json', 'User-Agent':DANMU_UA });
+        const h = headersOf(tokenResponse); cookies = h['set-cookie'] || h['Set-Cookie'] || '';
+      }
+      const cookie = (Array.isArray(cookies)?cookies.join(';'):String(cookies));
+      const tk = cookie.match(/_m_h5_tk=([^;]+)/), enc = cookie.match(/_m_h5_tk_enc=([^;]+)/);
+      if (!tk || !enc) throw new Error('Youku mtop token missing from response headers');
+      const info2 = { cna:cna, tk:tk[1], enc:enc[1], exp:Number(String(tk[1]).split('_').pop()) || 0 };
+      if (store) { try { store.set('youku_token_v1', JSON.stringify(info2)); } catch (_) {} }
+      return info2;
+    }
+    let tkInfo = null, tokenFromCache = false;
+    if (store) { try { const saved = JSON.parse(store.get('youku_token_v1') || 'null'); if (saved && saved.tk && saved.enc && saved.cna && Number(saved.exp) - Date.now() > 120000) { tkInfo = saved; tokenFromCache = true; } } catch (_) {} }
+    if (!tkInfo) tkInfo = await fetchTokenInfo();
+    const maxMat = Math.floor(Number(info.duration)/60);
+    async function fetchSegments(tkI) {
+      const responses = new Array(maxMat + 1);
+      for (let b = 0; b <= maxMat; b += 6) {
+        const jobs = [];
+        for (let k = b; k <= Math.min(b + 5, maxMat); k++) {
+          jobs.push((async (mat) => {
+            const message = { ctime:Date.now(), ctype:10004, cver:'v1.0', guid:tkI.cna, mat:mat, mcount:1, pid:0, sver:'3.1.0', type:1, vid:vid };
+            const encoded = base64(unescape(encodeURIComponent(JSON.stringify(message))));
+            message.msg = encoded; message.sign = md5(encoded+'MkmC9SoIw6xCkSKHhJ7b5D2r51kBiREr');
+            const body = JSON.stringify(message), timestamp = Date.now();
+            const params = { jsv:'2.5.6', appKey:APP_KEY, t:timestamp, sign:md5([tkI.tk.slice(0,32),timestamp,APP_KEY,body].join('&')), api:'mopen.youku.danmu.list', v:'1.0', type:'originaljson', dataType:'jsonp', timeout:'20000', jsonpIncPrefix:'utility' };
+            const segUrl = 'https://acs.youku.com/h5/mopen.youku.danmu.list/1.0/?'+query(params);
+            const formBody = 'data=' + encodeURIComponent(body);
+            const danmuHeaders = { Cookie:'_m_h5_tk='+tkI.tk+';_m_h5_tk_enc='+tkI.enc+';', Referer:'https://v.youku.com', 'Content-Type':'application/x-www-form-urlencoded', 'User-Agent':DANMU_UA };
+            try { responses[mat] = parseJson(typeof net.postForm === 'function' ? await net.postForm(segUrl, formBody, danmuHeaders) : await net.postJson(segUrl, { data:body }, danmuHeaders)); }
+            catch (e) { responses[mat] = null; }
+          })(k));
+        }
+        await Promise.all(jobs);
+      }
+      const out = [];
+      for (let mat = 0; mat <= maxMat; mat++) {
+        const response = responses[mat];
+        if (!response) continue;
+        if (Array.isArray(response.ret) && response.ret.length && !/^SUCCESS/.test(String(response.ret[0]))) throw new Error('Youku danmaku API: ' + response.ret.join('; '));
+        const result = response.data && response.data.result; if (!result) continue;
+        const parsed = typeof result==='string' ? JSON.parse(result) : result;
+        if (String(parsed.code)==='-1' || !parsed.data || !Array.isArray(parsed.data.result)) continue;
+        for (const item of parsed.data.result) {
+          let prop={}; try { prop=item.propertis ? JSON.parse(item.propertis) : {}; } catch (_) {}
+          const position=Number(prop.pos), mode=position===1?5:position===2?4:1;
+          const time=Number(item.playat)/1000||0, color=prop.color==null?16777215:(typeof prop.color==='string'?parseInt(prop.color,10):prop.color);
+          if(typeof item.content==='string') out.push({ time:time, p:time+','+mode+','+color+',[youku]', m:item.content });
+        }
+      }
+      return out;
+    }
+    let comments;
+    try { comments = await fetchSegments(tkInfo); }
+    catch (e) {
+      if (tokenFromCache && /TOKEN|ILLEGAL_ACCESS|SESSION/i.test(String((e && e.message) || e))) {
+        if (store) { try { store.set('youku_token_v1', ''); } catch (_) {} }
+        comments = await fetchSegments(await fetchTokenInfo());
+      } else throw e;
     }
     comments.sort((a,b)=>a.time-b.time);
     return sample(comments.map(item=>({p:item.p,m:item.m})), limit);
@@ -4347,18 +4382,51 @@ try {
 function policyFor(mode) { return mode === "\u4ee3\u7406" ? proxyPolicy : "DIRECT"; }
 var base = String(args.ApiBase || "https://api.dandanplay.net").replace(/\/+$/, "");
 var url = ($request && $request.url) || "";
-console.log("[本地弹幕] 构建 1204-22 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
+var danmuLimitRaw = parseInt(String(args.DanmuLimit == null ? "" : args.DanmuLimit).trim(), 10);
+var danmuLimit = (isNaN(danmuLimitRaw) || danmuLimitRaw < 0) ? 8000 : (danmuLimitRaw === 0 ? 1000000 : danmuLimitRaw);
+var redisBase = String(args.RedisRest || "").trim().replace(/\/+$/, "");
+var redisToken = String(args.RedisToken || "").trim();
+var redisOn = !!(redisBase && redisToken);
+var danmuStore = {
+get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
+set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
+};
+console.log("[本地弹幕] 构建 1204-23 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
 return;
 }
 var rest = url.slice(base.length);
-var bili = biliMode === "\u5173\u95ed" ? null : createBilibiliSource(makeNet(policyFor(biliMode)), { limit: 8000});
-var tencent = tencentMode === "\u5173\u95ed" ? null : createTencentSource(makeNet(policyFor(tencentMode)), { limit: 8000});
-var youku = youkuMode === "\u5173\u95ed" ? null : createYoukuSource(makeNet(policyFor(youkuMode)), { limit: 8000});
-var iqiyi = iqiyiMode === "\u5173\u95ed" ? null : createIqiyiSource(makeNet(policyFor(iqiyiMode)), { limit: 8000});
-var mango = mangoMode === "\u5173\u95ed" ? null : createMangoSource(makeNet(policyFor(mangoMode)), { limit: 8000});
+var bili = biliMode === "\u5173\u95ed" ? null : createBilibiliSource(makeNet(policyFor(biliMode)), { limit: danmuLimit});
+var tencent = tencentMode === "\u5173\u95ed" ? null : createTencentSource(makeNet(policyFor(tencentMode)), { limit: danmuLimit});
+var youku = youkuMode === "\u5173\u95ed" ? null : createYoukuSource(makeNet(policyFor(youkuMode)), { limit: danmuLimit, store: danmuStore });
+var iqiyi = iqiyiMode === "\u5173\u95ed" ? null : createIqiyiSource(makeNet(policyFor(iqiyiMode)), { limit: danmuLimit});
+var mango = mangoMode === "\u5173\u95ed" ? null : createMangoSource(makeNet(policyFor(mangoMode)), { limit: danmuLimit});
+
+function redisCall(method, path, body, timeoutMs) {
+return new Promise(function (resolve) {
+var opts = { url: redisBase + path, timeout: timeoutMs, node: "DIRECT", policy: "DIRECT", headers: { "Authorization": "Bearer " + redisToken } };
+if (body != null) opts.body = body;
+var cb = function (err, resp, data) {
+if (err || !data) { resolve(null); return; }
+try { resolve(JSON.parse(data)); } catch (e) { resolve(null); }
+};
+if (method === "GET") $httpClient.get(opts, cb); else $httpClient.post(opts, cb);
+});
+}
+function redisGet(key, timeoutMs) {
+if (!redisOn) return Promise.resolve(null);
+return redisCall("GET", "/get/" + encodeURIComponent(key), null, timeoutMs).then(function (j) {
+return j && typeof j.result === "string" ? j.result : null;
+});
+}
+function redisSet(key, value, exSec, timeoutMs) {
+if (!redisOn) return Promise.resolve(false);
+return redisCall("POST", "/set/" + encodeURIComponent(key) + "?EX=" + exSec, value, timeoutMs).then(function (j) {
+return !!(j && j.result === "OK");
+});
+}
 
 function emitSearch(animes, sourceName, light) {
 console.log("[本地弹幕] 搜索(" + sourceName + ")命中 " + animes.length + " 条");
@@ -4582,6 +4650,24 @@ resolve(body && body.animes && body.animes.length ? body.animes : null);
 }
 
 function doSearch(keyword, light) {
+if (redisOn) {
+redisGet("loon:s:" + keyword, 1200).then(function (raw) {
+var hit = null;
+if (raw) { try { var arr = JSON.parse(raw); if (arr && arr.length) hit = arr; } catch (e) {} }
+if (hit) {
+var remoteItems = hit.filter(function (a) { return !a.__local; });
+if (remoteItems.length) saveRemoteIds(remoteItems, !light);
+console.log("[本地弹幕] 搜索命中云缓存: " + keyword);
+emitSearch(hit, "云缓存", light);
+return;
+}
+doSearchLive(keyword, light);
+});
+return;
+}
+doSearchLive(keyword, light);
+}
+function doSearchLive(keyword, light) {
 Promise.all([biliSearch(keyword), tencentSearch(keyword), youkuSearch(keyword), iqiyiSearch(keyword), mangoSearch(keyword), mergeOn ? fetchServerSearch() : Promise.resolve(null)]).then(function (six) {
 var localB = six[0], localT = six[1], localY = six[2], localQ = six[3], localM = six[4], remote = six[5];
 var local = null;
@@ -4591,7 +4677,13 @@ var out = [];
 if (local) out = out.concat(local);
 if (remote) { saveRemoteIds(remote, !light); out = out.concat(remote); }
 var label = (localB ? "bilibili" : "") + (localT ? (localB ? "+tencent" : "tencent") : "") + (localY ? ((localB || localT) ? "+youku" : "youku") : "") + (localQ ? ((localB || localT || localY) ? "+iqiyi" : "iqiyi") : "") + (localM ? ((localB || localT || localY || localQ) ? "+imgo" : "imgo") : "") + (remote ? (local ? "+server" : "server") : "");
+if (redisOn && out.length) {
+redisSet("loon:s:" + keyword, JSON.stringify(out), 600, 2000).then(function () {
 emitSearch(out, label || "server", light);
+});
+} else {
+emitSearch(out, label || "server", light);
+}
 return;
 }
 relaySearch(keyword).then(function (animes2) {
@@ -4631,6 +4723,7 @@ var remoteIds = loadRemoteIds();
 if (remoteIds.episodes && remoteIds.episodes[numId]) { passThrough(); return;}
 var map = loadIdMap();
 var localEp = map[numId];
+var rawEp = localEp;
 if (localEp) {
 var src = null, srcName = "";
 if (localEp.indexOf("ss") === 0) { src = bili; srcName = "B站"; }
@@ -4640,6 +4733,8 @@ else if (localEp.indexOf("iq:") === 0) { src = iqiyi; localEp = localEp.slice(3)
 else if (localEp.indexOf("mg:") === 0) { src = mango; localEp = localEp.slice(3); srcName = "芒果"; }
 else if (localEp.indexOf("|") > 0) { src = tencent; srcName = "腾讯"; }
 if (!src) { passThrough(); return; }
+var commentCacheKey = "loon:c:" + danmuLimit + ":" + rawEp;
+var fetchLocalComments = function () {
 src.getComments(localEp).then(function (list) {
 var comments = (list || []).map(function (c, i) {
 var f = String(c.p || "").split(",");
@@ -4647,11 +4742,30 @@ var t = parseFloat(f[0]) || 0;
 return { cid: i + 1, p: t.toFixed(2) + "," + (f[1] || "1") + "," + (f[2] || "16777215") + "," + (f[3] || "[bilibili]"), m: c.m, t: t};
 });
 console.log("[本地弹幕] " + srcName + "弹幕返回 " + comments.length + " 条");
+if (redisOn && comments.length) {
+redisSet(commentCacheKey, JSON.stringify(comments), 86400, 2500).then(function () {
 doneJSON({ errorCode: 0, success: true, errorMessage: "", count: comments.length, comments: comments});
+});
+} else {
+doneJSON({ errorCode: 0, success: true, errorMessage: "", count: comments.length, comments: comments});
+}
 }).catch(function (e) {
 console.log("[本地弹幕] 本地弹幕失败，放行: " + (e && e.message? e.message: e));
 passThrough();
 });
+};
+if (redisOn) {
+redisGet(commentCacheKey, 2000).then(function (raw) {
+var hit = null;
+if (raw) { try { var arr = JSON.parse(raw); if (arr && arr.length) hit = arr; } catch (e) {} }
+if (hit) {
+console.log("[本地弹幕] " + srcName + "弹幕命中云缓存 " + hit.length + " 条");
+doneJSON({ errorCode: 0, success: true, errorMessage: "", count: hit.length, comments: hit });
+return;
+}
+fetchLocalComments();
+});
+} else fetchLocalComments();
 return;
 }
 // 不是本地 ID：试弹弹play 中转（阶段一通道），失败放行
