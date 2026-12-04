@@ -65,9 +65,13 @@ return s.replace(/\s+/g, " ").trim();
 }
 
 (function main() {
-if (!ENABLE) return pass();
 const url = ($request && $request.url) || "";
-if (!url.startsWith(API_BASE)) return pass();
+console.log("[本地弹幕] 脚本已触发: " + url + " | 配置地址=" + API_BASE + " 启用=" + ENABLE);
+if (!ENABLE) return pass();
+if (!url.startsWith(API_BASE)) {
+console.log("[本地弹幕] 地址未对上，放行");
+return pass();
+}
 const rest = url.slice(API_BASE.length);
 
 if (rest.indexOf("/api/v2/search/episodes") === 0) {
