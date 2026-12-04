@@ -1,8 +1,8 @@
 /*
-* 构建 1204-9（2026-12-04）
+* 构建 1204-10（2026-12-04）
 * 弹幕本地优先 · B 站源本地移植 + danmu_api v1.22.1 自动匹配核心逻辑移植
-* 拦截 search/match/comment/bangumi：搜索与详情走本地 B 站数据，
-* 自动匹配与 danmu_api 同一套规则，未命中自动放行回原服务。
+* 五个接口的返回形态逐字段与原项目 danmu_api 对齐（以作者实例实测响应为准）。
+* 拦截 search/match/comment/bangumi，未命中自动放行回原服务。
 */
 
 /**
@@ -641,6 +641,7 @@ function createBilibiliSource(net, options) {
           animeId: 'ss' + sid,
           seasonId: sid,
           animeTitle: title,
+          imageUrl: item.cover || '',
           type: extractMediaType(item.season_type_name)
         });
       }
@@ -650,6 +651,7 @@ function createBilibiliSource(net, options) {
           return {
             animeId: entry.animeId,
             animeTitle: entry.animeTitle,
+            imageUrl: entry.imageUrl || '',
             type: entry.type,
             episodes: episodes
           };
@@ -1192,7 +1194,7 @@ try { return JSON.parse($persistentStore.read(ANIMES_KEY) || "{}");} catch (e) {
 function saveAnimeRegistry(animes) {
 var reg = loadAnimeRegistry();
 animes.forEach(function (a) {
-reg[String(a.animeId)] = { animeTitle: a.animeTitle, type: a.type, typeDescription: a.typeDescription, episodes: a.episodes, t: Date.now()};
+reg[String(a.animeId)] = { animeTitle: a.animeTitle, type: a.type, typeDescription: a.typeDescription, imageUrl: a.imageUrl || "", episodes: a.episodes, t: Date.now()};
 });
 var keys = Object.keys(reg).sort(function (x, y) { return (reg[x].t || 0) - (reg[y].t || 0);});
 while (keys.length > 20) { delete reg[keys.shift()];}
@@ -1246,7 +1248,7 @@ var enabled = argOn(args.Enable, true);
 var markerOn = argOn(args.Marker, true);
 var base = String(args.ApiBase || "https://danmu.joll.cc.cd/654321").replace(/\/+$/, "");
 var url = ($request && $request.url) || "";
-console.log("[本地弹幕] 构建 1204-9 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
+console.log("[本地弹幕] 构建 1204-10 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -1263,12 +1265,12 @@ out = animes.map(function (a) {
 return {
 animeId: a.animeId, bangumiId: String(a.animeId), animeTitle: a.animeTitle,
 aliases: [], type: a.type, typeDescription: a.typeDescription,
-imageUrl: "", startDate: "", episodeCount: (a.episodes || []).length,
+imageUrl: a.imageUrl || "", startDate: "", episodeCount: (a.episodes || []).length,
 rating: 0, isFavorited: false, source: "bilibili"
 };
 });
 }
-doneJSON({ errorCode: 0, success: true, errorMessage: "", hasMore: false, animes: out});
+doneJSON({ errorCode: 0, success: true, errorMessage: "", animes: out});
 }
 
 function biliSearch(keyword) {
@@ -1281,8 +1283,10 @@ animeId: (function () { var n = parseInt(String(a.animeId || "").replace(/\D/g, 
 animeTitle: (markerOn ? "\u3010\u672c\u5730\u3011" : "") + a.animeTitle,
 type: a.type || "tvseries",
 typeDescription: a.type || "tvseries",
+imageUrl: a.imageUrl || "",
 episodes: (a.episodes || []).map(function (ep) {
-return { episodeId: mintEpisodeId(map, ep.episodeId), episodeTitle: ep.episodeTitle};
+var epm = String(ep.episodeId || "").match(/\|ep(\d+)\|/);
+return { episodeId: mintEpisodeId(map, ep.episodeId), episodeTitle: ep.episodeTitle, url: epm ? "https://www.bilibili.com/bangumi/play/ep" + epm[1] : ""};
 })
 };
 });
@@ -1344,7 +1348,9 @@ var biliEp = map[numId];
 if (biliEp) {
 bili.getComments(biliEp).then(function (list) {
 var comments = (list || []).map(function (c, i) {
-return { cid: i + 1, p: c.p, m: c.m};
+var f = String(c.p || "").split(",");
+var t = parseFloat(f[0]) || 0;
+return { cid: i + 1, p: t + "," + (f[1] || "1") + "," + (f[2] || "16777215") + ",[bilibili]", m: c.m, t: t};
 });
 console.log("[本地弹幕] B站弹幕返回 " + comments.length + " 条");
 doneJSON({ errorCode: 0, success: true, errorMessage: "", count: comments.length, comments: comments});
@@ -1374,11 +1380,11 @@ doneJSON({
 errorCode: 0, success: true, errorMessage: "",
 bangumi: {
 animeId: aid, bangumiId: mBangumi[1], animeTitle: entry.animeTitle,
-imageUrl: "", isOnAir: true, airDay: 1, isFavorited: false, rating: 0,
+imageUrl: entry.imageUrl || "", isOnAir: true, airDay: 1, isFavorited: false, rating: 0,
 type: entry.type, typeDescription: entry.typeDescription,
 seasons: [{ id: "season-" + aid, airDate: "", name: "Season 1", episodeCount: entry.episodes.length }],
 episodes: entry.episodes.map(function (ep, i) {
-return { seasonId: "season-" + aid, episodeId: ep.episodeId, episodeTitle: ep.episodeTitle, episodeNumber: String(i + 1), airDate: "", url: "" };
+return { seasonId: "season-" + aid, episodeId: ep.episodeId, episodeTitle: ep.episodeTitle, episodeNumber: String(i + 1), airDate: "", url: ep.url || "" };
 })
 }
 });
@@ -1411,7 +1417,7 @@ errorCode: 0, success: true, errorMessage: "", isMatched: true,
 matches: [{
 episodeId: ep.episodeId, animeId: hit.animeId,
 animeTitle: hit.animeTitle.replace("\u3010\u672c\u5730\u3011", ""), episodeTitle: ep.episodeTitle,
-type: hit.type, typeDescription: hit.typeDescription, shift: 0
+type: hit.type, typeDescription: hit.typeDescription, shift: 0, imageUrl: hit.imageUrl || "", url: ep.url || ""
 }]
 });
 return;
