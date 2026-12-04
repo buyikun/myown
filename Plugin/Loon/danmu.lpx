@@ -10,7 +10,7 @@ ApiBase = input,"https://danmu.joll.cc.cd/654321",tag=弹幕服务地址,desc=�
 Marker = switch,true,tag=本地标记,desc=本地搜索结果的标题前加，仅测试阶段用于确认走了本地
 
 [Script]
-http-request ^https?:\/\/.+?\/api\/v2\/(search\/episodes|match|comment\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,requires-body=true,timeout=30,argument=[{Enable},{ApiBase},{Marker}],tag=弹幕本地优先
+http-request ^https?:\/\/.+?\/api\/v2\/(search\/episodes|match|comment\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,requires-body=true,timeout=60,argument=[{Enable},{ApiBase},{Marker}],tag=弹幕本地优先
 
 [Mitm]
 hostname = danmu.joll.cc.cd, vercel.buyikun.dpdns.org
