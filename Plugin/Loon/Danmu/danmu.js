@@ -1,8 +1,9 @@
 /*
-* 构建 1204-15（2026-12-04）
-* 弹幕本地优先 · B 站 + 腾讯视频源本地移植 + danmu_api v1.22.1 自动匹配核心逻辑移植
+* 构建 1204-16（2026-12-04）
+* 弹幕本地优先 · B 站 + 腾讯视频 + 优酷源本地移植 + danmu_api v1.22.1 自动匹配核心逻辑移植
 * 返回形态逐字段与原项目 danmu_api 对齐；本地标题格式：标题(年份)【类型】from 本地·来源。
 * 搜索合并本地与所填弹幕服务的结果（本地在前，可在插件参数里关闭）；未命中放行回原服务。
+* 每源 直连/代理/关闭 三段选择 + 全局代理策略名；优酷弹幕经 postForm 表单 POST（mtop 协议）。
 */
 
 /**
@@ -893,6 +894,163 @@ function createTencentSource(net, options) {
   return {search:search,getComments:getComments};
 }
 if(typeof module!=='undefined' && module.exports) module.exports=createTencentSource;
+const SEARCH_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36';
+const DANMU_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.88 Safari/537.36';
+const CLIENT_ID = '53e6cc67237fc59a';
+const APP_KEY = '24679788';
+
+function md5(string) {
+  function rotateLeft(x, c) { return (x << c) | (x >>> (32 - c)); }
+  function add(x, y) { return (x + y) | 0; }
+  function utf8(s) {
+    let out = '';
+    for (let i = 0; i < s.length; i++) {
+      let c = s.charCodeAt(i);
+      if (c < 128) out += String.fromCharCode(c);
+      else if (c < 2048) out += String.fromCharCode(192 | (c >> 6), 128 | (c & 63));
+      else if (c >= 0xd800 && c <= 0xdbff) {
+        const cp = 0x10000 + ((c & 1023) << 10) + (s.charCodeAt(++i) & 1023);
+        out += String.fromCharCode(240 | (cp >> 18), 128 | ((cp >> 12) & 63), 128 | ((cp >> 6) & 63), 128 | (cp & 63));
+      } else out += String.fromCharCode(224 | (c >> 12), 128 | ((c >> 6) & 63), 128 | (c & 63));
+    }
+    return out;
+  }
+  const input = utf8(string), words = [];
+  for (let i = 0; i < input.length; i++) words[i >> 2] = (words[i >> 2] || 0) | (input.charCodeAt(i) << ((i % 4) * 8));
+  const bitLength = input.length * 8;
+  words[bitLength >> 5] = (words[bitLength >> 5] || 0) | (0x80 << (bitLength % 32));
+  words[(((bitLength + 64) >>> 9) << 4) + 14] = bitLength;
+  let a0 = 0x67452301, b0 = -0x10325477, c0 = -0x67452302, d0 = 0x10325476;
+  const shifts = [7,12,17,22,5,9,14,20,4,11,16,23,6,10,15,21];
+  const constants = [];
+  for (let i = 0; i < 64; i++) constants[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) | 0;
+  for (let offset = 0; offset < words.length; offset += 16) {
+    let a = a0, b = b0, c = c0, d = d0;
+    for (let i = 0; i < 64; i++) {
+      let f, g, shift;
+      if (i < 16) { f = (b & c) | (~b & d); g = i; shift = shifts[i % 4]; }
+      else if (i < 32) { f = (d & b) | (~d & c); g = (5 * i + 1) % 16; shift = shifts[4 + i % 4]; }
+      else if (i < 48) { f = b ^ c ^ d; g = (3 * i + 5) % 16; shift = shifts[8 + i % 4]; }
+      else { f = c ^ (b | ~d); g = (7 * i) % 16; shift = shifts[12 + i % 4]; }
+      const next = d; d = c; c = b;
+      b = add(b, rotateLeft(add(add(a, f), add(constants[i], words[offset + g] || 0)), shift)); a = next;
+    }
+    a0 = add(a0, a); b0 = add(b0, b); c0 = add(c0, c); d0 = add(d0, d);
+  }
+  return [a0,b0,c0,d0].map(n => { let s = ''; for (let i=0;i<4;i++) s += ('0' + ((n >>> (i*8)) & 255).toString(16)).slice(-2); return s; }).join('');
+}
+function parseJson(value) {
+  return typeof value === 'string' ? JSON.parse(value) : value;
+}
+function headersOf(value) { return value && (value.headers || (value.data && value.data.headers)) || {}; }
+function query(values) { return Object.keys(values).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(String(values[k]))).join('&'); }
+function base64(input) {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'; let out = '', bits = 0, value = 0;
+  for (let i=0;i<input.length;i++) { value = (value << 8) | input.charCodeAt(i); bits += 8; while(bits >= 6) { out += chars[(value >>> (bits-6)) & 63]; bits -= 6; } }
+  if (bits) out += chars[(value << (6-bits)) & 63]; while(out.length % 4) out += '='; return out;
+}
+function sample(items, limit) {
+  if (items.length <= limit) return items;
+  if (limit <= 0) return [];
+  if (limit === 1) return [items[0]];
+  const out = []; for (let i=0;i<limit;i++) out.push(items[Math.floor(i*(items.length-1)/(limit-1))]); return out;
+}
+
+function createYoukuSource(net, options) {
+  options = options || {};
+  const limit = options.limit == null ? 8000 : Math.max(0, Number(options.limit) || 0);
+  async function fetchEpisodes(showId) {
+    const url = page => 'https://openapi.youku.com/v2/shows/videos.json?client_id=' + CLIENT_ID + '&package=com.huawei.hwvplayer.youku&ext=show&show_id=' + encodeURIComponent(showId) + '&page=' + page + '&count=100';
+    const first = parseJson(await net.fetchJson(url(1), { 'User-Agent': SEARCH_UA }));
+    if (!first || !Array.isArray(first.videos)) return [];
+    const videos = first.videos.slice();
+    const pages = Math.ceil((Number(first.total) || videos.length) / 100);
+    for (let page=2;page<=pages;page++) {
+      const next = parseJson(await net.fetchJson(url(page), { 'User-Agent': SEARCH_UA }));
+      if (next && Array.isArray(next.videos)) videos.push.apply(videos, next.videos);
+    }
+    return videos;
+  }
+  async function search(keyword) {
+    const url = 'https://search.youku.com/api/search?keyword=' + encodeURIComponent(keyword) + '&userAgent=' + encodeURIComponent(SEARCH_UA) + '&site=1&categories=0&ftype=0&ob=0&pg=1';
+    const data = parseJson(await net.fetchJson(url, { 'User-Agent': SEARCH_UA, Accept: 'application/json', Referer: 'https://www.youku.com/' }));
+    if (!data || !Array.isArray(data.pageComponentList)) return [];
+    const results = [];
+    for (const component of data.pageComponentList) {
+      const common = component && component.commonData;
+      if (!common || !common.titleDTO || (common.isYouku !== 1 && common.hasYouku !== 1)) continue;
+      const title = common.titleDTO.displayName || '';
+      if (['中配版','抢先看','非正片','解读','揭秘','赏析','《'].some(k => title.includes(k)) || common.showId == null) continue;
+      const videos = await fetchEpisodes(String(common.showId));
+      const episodes = videos.filter(ep => ep && ep.id != null).map((ep, index) => {
+        let name = ep.displayName || ep.title || '';
+        name = name.replace(/^(?:\d{2,4}-\d{2}-\d{2}|\d{2}-\d{2})\s*(?=(?:第\d+期))|^(?:\d{2,4}-\d{2}-\d{2}|\d{2}-\d{2})\s*:\s*/, '').trim();
+        if (common.cats && /电影|movie/i.test(common.cats)) return { episodeId: String(common.showId)+'|'+ep.id, episodeTitle: name };
+        if (!/^第\d+集/.test(name)) name = '第' + (/^\d+$/.test(String(ep.seq || '')) ? Number(ep.seq) : index+1) + '集 ' + name;
+        return { episodeId: String(common.showId)+'|'+ep.id, episodeTitle: name };
+      });
+      if (!episodes.length) continue;
+      let type = '电视剧'; const cats = String(common.cats || '').toLowerCase(), feature = String(common.feature || '').toLowerCase();
+      if (cats.includes('动漫') || cats.includes('anime') || feature.includes('动漫')) type = '动漫';
+      else if (cats.includes('电影') || cats.includes('movie') || feature.includes('电影')) type = '电影';
+      else if (cats.includes('综艺') || cats.includes('variety') || feature.includes('综艺')) type = '综艺';
+      const year = String(common.feature || '').match(/[12][890][0-9][0-9]/);
+      results.push({ animeId: 'yk'+common.showId, animeTitle: title.replace(/<[^>]+>/g,'').replace(/【.+?】/g,'').trim().replace(/:/g,'：'), year: year ? Number(year[0]) : null, imageUrl: common.posterDTO && common.posterDTO.vThumbUrl || '', type: type, episodes: episodes });
+    }
+    return results;
+  }
+  async function getComments(episodeId) {
+    const ids = String(episodeId).split('|'); if (ids.length !== 2) throw new Error('Invalid Youku episodeId');
+    const vid = ids[1];
+    const info = parseJson(await net.fetchJson('https://openapi.youku.com/v2/videos/show.json?client_id='+CLIENT_ID+'&video_id='+encodeURIComponent(vid)+'&package=com.huawei.hwvplayer.youku&ext=show', { 'Content-Type':'application/json', 'User-Agent':DANMU_UA }));
+    if (!info || !(Number(info.duration)>0)) return [];
+    let cna = '';
+    try { const text = await net.fetchText('https://log.mmstat.com/eg.js', { 'Content-Type':'application/json', 'User-Agent':DANMU_UA }); const match = String(text).match(/etag\s*[:=]\s*["']?([^"'\s]+)/i); if(match)cna=match[1]; } catch (_) {}
+    if (!cna) {
+      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+      for (let i = 0; i < 24; i++) cna += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    let cookies = '';
+    if (typeof net.fetchRaw === 'function') {
+      const raw = await net.fetchRaw('https://acs.youku.com/h5/mtop.com.youku.aplatform.weakget/1.0/?jsv=2.5.1&appKey=24679788', { 'Content-Type':'application/json', 'User-Agent':DANMU_UA });
+      const rh = (raw && raw.headers) || {};
+      for (const k in rh) { if (String(k).toLowerCase() === 'set-cookie') { cookies = rh[k]; break; } }
+    } else {
+      const tokenResponse = await net.fetchText('https://acs.youku.com/h5/mtop.com.youku.aplatform.weakget/1.0/?jsv=2.5.1&appKey=24679788', { 'Content-Type':'application/json', 'User-Agent':DANMU_UA });
+      const h = headersOf(tokenResponse); cookies = h['set-cookie'] || h['Set-Cookie'] || '';
+    }
+    const cookie = (Array.isArray(cookies)?cookies.join(';'):String(cookies));
+    const tk = cookie.match(/_m_h5_tk=([^;]+)/), enc = cookie.match(/_m_h5_tk_enc=([^;]+)/);
+    if (!tk || !enc) throw new Error('Youku mtop token missing from response headers');
+    const comments = [];
+    for (let mat=0;mat<=Math.floor(Number(info.duration)/60);mat++) {
+      const message = { ctime:Date.now(), ctype:10004, cver:'v1.0', guid:cna, mat:mat, mcount:1, pid:0, sver:'3.1.0', type:1, vid:vid };
+      const encoded = base64(unescape(encodeURIComponent(JSON.stringify(message))));
+      message.msg = encoded; message.sign = md5(encoded+'MkmC9SoIw6xCkSKHhJ7b5D2r51kBiREr');
+      const body = JSON.stringify(message), timestamp = Date.now();
+      const params = { jsv:'2.5.6', appKey:APP_KEY, t:timestamp, sign:md5([tk[1].slice(0,32),timestamp,APP_KEY,body].join('&')), api:'mopen.youku.danmu.list', v:'1.0', type:'originaljson', dataType:'jsonp', timeout:'20000', jsonpIncPrefix:'utility' };
+      const url = 'https://acs.youku.com/h5/mopen.youku.danmu.list/1.0/?'+query(params);
+      const formBody = 'data=' + encodeURIComponent(body);
+      const danmuHeaders = { Cookie:'_m_h5_tk='+tk[1]+';_m_h5_tk_enc='+enc[1]+';', Referer:'https://v.youku.com', 'Content-Type':'application/x-www-form-urlencoded', 'User-Agent':DANMU_UA };
+      const response = parseJson(typeof net.postForm === 'function' ? await net.postForm(url, formBody, danmuHeaders) : await net.postJson(url, { data:body }, danmuHeaders));
+      if (response && Array.isArray(response.ret) && response.ret.length && !/^SUCCESS/.test(String(response.ret[0]))) throw new Error('Youku danmaku API: ' + response.ret.join('; '));
+      const result = response && response.data && response.data.result; if (!result) continue;
+      const parsed = typeof result==='string' ? JSON.parse(result) : result;
+      if (String(parsed.code)==='-1' || !parsed.data || !Array.isArray(parsed.data.result)) continue;
+      for (const item of parsed.data.result) {
+        let prop={}; try { prop=item.propertis ? JSON.parse(item.propertis) : {}; } catch (_) {}
+        const position=Number(prop.pos), mode=position===1?5:position===2?4:1;
+        const time=Number(item.playat)/1000||0, color=prop.color==null?16777215:(typeof prop.color==='string'?parseInt(prop.color,10):prop.color);
+        if(typeof item.content==='string') comments.push({ time:time, p:time+','+mode+','+color+',[youku]', m:item.content });
+      }
+    }
+    comments.sort((a,b)=>a.time-b.time);
+    return sample(comments.map(item=>({p:item.p,m:item.m})), limit);
+  }
+  return { search:search, getComments:getComments };
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = createYoukuSource;
 /*
 * match-core.js — danmu_api v1.22.1 自动匹配核心逻辑的忠实移植
 * 来源：danmu_api/apis/dandan-api.js + utils/common-util.js + configs/envs.js 默认值
@@ -1196,7 +1354,7 @@ function parseFileName(fileName) {
 
 /* ============================================================
 * 宿主层：Loon $httpClient 网络注入 + 请求拦截 + 源路由
-* 本地源：Bilibili + 腾讯视频（手机本地直取） -> 弹弹play 中转（海外，慢则跳过） -> 放行回源
+* 本地源：Bilibili + 腾讯视频 + 优酷（手机本地直取，每源 直连/代理/关闭 三段选择） -> 弹弹play 中转（海外，慢则跳过） -> 放行回源
 * episodeId 对外保持数字：本地映射表把数字 ID 换回 B 站的 ss|ep|cid 编码
 * ============================================================ */
 function b64encodeBytes(bytes) {
@@ -1216,38 +1374,53 @@ out += table[(n2 >> 18) & 63] + table[(n2 >> 12) & 63] + (has2? table[(n2 >> 6) 
 return out;
 }
 
-function httpGetRaw(url, headers, dataType, timeoutSec) {
+function httpGetRaw(url, headers, dataType, timeoutSec, policy) {
 return new Promise(function (resolve, reject) {
-var opts = { url: url, headers: headers || {}, timeout: timeoutSec || 15000, policy: "DIRECT"};
+var opts = { url: url, headers: headers || {}, timeout: timeoutSec || 15000, policy: policy || "DIRECT"};
 if (dataType) opts["data-type"] = dataType;
 $httpClient.get(opts, function (err, resp, data) {
 if (err) reject(new Error(String(err)));
-else resolve({ status: resp && resp.status, data: data});
+else resolve({ status: resp && resp.status, headers: resp && resp.headers, data: data});
 });
 });
 }
 
-var biliNet = {
+function makeNet(policy) {
+var net = {
 fetchText: function (url, headers) {
-return httpGetRaw(url, headers, null, 15000).then(function (r) {
+return httpGetRaw(url, headers, null, 15000, policy).then(function (r) {
 if (r.status!== 200) throw new Error("HTTP " + r.status + " " + url);
 return typeof r.data === "string"? r.data: String(r.data || "");
 });
 },
 fetchJson: function (url, headers) {
-return biliNet.fetchText(url, headers).then(function (t) { return JSON.parse(t);});
+return net.fetchText(url, headers).then(function (t) { return JSON.parse(t);});
+},
+fetchRaw: function (url, headers) {
+return httpGetRaw(url, headers, null, 15000, policy).then(function (r) {
+return { status: r.status, headers: r.headers || {}, text: typeof r.data === "string"? r.data: String(r.data || "") };
+});
 },
 postJson: function (url, bodyObj, headers) {
 return new Promise(function (resolve, reject) {
-$httpClient.post({ url: url, headers: headers || {}, body: JSON.stringify(bodyObj), timeout: 15000, policy: "DIRECT" }, function (err, resp, data) {
+$httpClient.post({ url: url, headers: headers || {}, body: JSON.stringify(bodyObj), timeout: 15000, policy: policy }, function (err, resp, data) {
 if (err) reject(new Error(String(err)));
 else if (resp && resp.status !== 200) reject(new Error("HTTP " + resp.status + " " + url));
 else { try { resolve(JSON.parse(data)); } catch (e) { reject(new Error("JSON 解析失败 " + url)); } }
 });
 });
 },
+postForm: function (url, formString, headers) {
+return new Promise(function (resolve, reject) {
+$httpClient.post({ url: url, headers: headers || {}, body: formString, timeout: 15000, policy: policy }, function (err, resp, data) {
+if (err) reject(new Error(String(err)));
+else if (resp && resp.status !== 200) reject(new Error("HTTP " + resp.status + " " + url));
+else { try { resolve(JSON.parse(data)); } catch (e) { resolve(String(data || "")); } }
+});
+});
+},
 fetchBase64: function (url, headers) {
-return httpGetRaw(url, headers, "arraybuffer", 20000).then(function (r) {
+return httpGetRaw(url, headers, "arraybuffer", 20000, policy).then(function (r) {
 if (r.status!== 200) throw new Error("HTTP " + r.status + " " + url);
 var d = r.data;
 if (typeof d === "string") {
@@ -1259,6 +1432,16 @@ return b64encodeBytes(new Uint8Array(d));
 });
 }
 };
+return net;
+}
+
+function srcMode(v, dft) {
+var m = String(v === undefined || v === null || v === "" ? dft : v);
+if (m === "代理" || m === "关闭") return m;
+return "直连";
+}
+
+var biliNet = makeNet("DIRECT");
 
 var IDMAP_KEY = "danmu_bili_idmap_v1";
 function loadIdMap() {
@@ -1356,18 +1539,23 @@ return String(v).toLowerCase() === "true" || String(v) === "1";
 var enabled = argOn(args.Enable, true);
 var markerOn = argOn(args.Marker, true);
 var mergeOn = argOn(args.MergeServer, true);
-var tencentOn = argOn(args.Tencent, true);
+var biliMode = srcMode(args.BiliMode, "\u76f4\u8fde");
+var tencentMode = srcMode(args.TencentMode, "\u76f4\u8fde");
+var youkuMode = srcMode(args.YoukuMode, "\u76f4\u8fde");
+var proxyPolicy = String(args.ProxyPolicy || "").trim() || "DIRECT";
+function policyFor(mode) { return mode === "\u4ee3\u7406" ? proxyPolicy : "DIRECT"; }
 var base = String(args.ApiBase || "https://danmu.joll.cc.cd/654321").replace(/\/+$/, "");
 var url = ($request && $request.url) || "";
-console.log("[本地弹幕] 构建 1204-15 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
+console.log("[本地弹幕] 构建 1204-16 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
 return;
 }
 var rest = url.slice(base.length);
-var bili = createBilibiliSource(biliNet, { limit: 8000});
-var tencent = createTencentSource(biliNet, { limit: 8000});
+var bili = biliMode === "\u5173\u95ed" ? null : createBilibiliSource(makeNet(policyFor(biliMode)), { limit: 8000});
+var tencent = tencentMode === "\u5173\u95ed" ? null : createTencentSource(makeNet(policyFor(tencentMode)), { limit: 8000});
+var youku = youkuMode === "\u5173\u95ed" ? null : createYoukuSource(makeNet(policyFor(youkuMode)), { limit: 8000});
 
 function emitSearch(animes, sourceName, light) {
 console.log("[本地弹幕] 搜索(" + sourceName + ")命中 " + animes.length + " 条");
@@ -1378,7 +1566,7 @@ for (var k in a) { if (k !== "__local" && k !== "cleanTitle") c[k] = a[k]; }
 if (!light) return c;
 return {
 animeId: c.animeId, bangumiId: String(c.animeId), animeTitle: c.animeTitle,
-aliases: [], type: c.type, typeDescription: c.typeDescription,
+aliases: c.aliases || [], type: c.type, typeDescription: c.typeDescription,
 imageUrl: c.imageUrl || "", startDate: "", episodeCount: (c.episodes || []).length,
 rating: 0, isFavorited: false, source: c.source || "bilibili"
 };
@@ -1387,6 +1575,7 @@ doneJSON({ errorCode: 0, success: true, errorMessage: "", animes: out});
 }
 
 function biliSearch(keyword) {
+if (!bili) return Promise.resolve(null);
 return bili.search(keyword).then(function (results) {
 if (!results ||!results.length) return null;
 var map = loadIdMap();
@@ -1416,6 +1605,7 @@ return null;
 }
 
 function tencentSearch(keyword) {
+if (!tencent) return Promise.resolve(null);
 return tencent.search(keyword).then(function (results) {
 if (!results ||!results.length) return null;
 var map = loadIdMap();
@@ -1435,7 +1625,7 @@ imageUrl: a.imageUrl || "",
 episodes: (a.episodes || []).map(function (ep) {
 var parts = String(ep.episodeId || "").split("|");
 var url = parts.length === 2 ? "https://v.qq.com/x/cover/" + parts[0] + "/" + parts[1] + ".html" : "";
-return { episodeId: mintEpisodeId(map, ep.episodeId), episodeTitle: "\u3010qq\u3011" + ep.episodeTitle, url: url };
+return { episodeId: mintEpisodeId(map, "tx:" + ep.episodeId), episodeTitle: "\u3010qq\u3011" + ep.episodeTitle, url: url };
 })
 };
 });
@@ -1443,6 +1633,42 @@ saveAnimeRegistry(animes);
 return animes;
 }).catch(function (e) {
 console.log("[本地弹幕] 腾讯搜索失败: " + (e && e.message? e.message: e));
+return null;
+});
+}
+
+function youkuSearch(keyword) {
+if (!youku) return Promise.resolve(null);
+return youku.search(keyword).then(function (results) {
+if (!results ||!results.length) return null;
+var map = loadIdMap();
+var amap = loadAnimeIdMap();
+console.log("[本地弹幕] 优酷结果: " + results.map(function (x) { return x.animeTitle; }).join(" / "));
+var animes = results.slice(0, 10).map(function (a) {
+var m = String(a.animeTitle || "").match(/^(.+?)[\(\uff08]\u522b\u540d\uff1a(.+?)[\)\uff09]\s*$/);
+var clean = m ? m[1] : a.animeTitle;
+var aliases = m ? [m[2]] : [];
+return {
+__local: 1,
+source: "youku",
+animeId: mintAnimeId(amap, a.animeId),
+cleanTitle: clean,
+aliases: aliases,
+animeTitle: clean + "(" + (a.year || "N/A") + ")\u3010" + (a.type || "\u52a8\u6f2b") + "\u3011from " + (markerOn ? "\u672c\u5730\u00b7\u4f18\u9177" : "youku"),
+type: a.type || "tvseries",
+typeDescription: a.type || "tvseries",
+imageUrl: a.imageUrl || "",
+episodes: (a.episodes || []).map(function (ep) {
+var parts = String(ep.episodeId || "").split("|");
+var url = parts.length === 2 ? "https://v.youku.com/v_show/id_" + parts[1] + ".html" : "";
+return { episodeId: mintEpisodeId(map, "yk:" + ep.episodeId), episodeTitle: "\u3010youku\u3011" + ep.episodeTitle, url: url };
+})
+};
+});
+saveAnimeRegistry(animes);
+return animes;
+}).catch(function (e) {
+console.log("[本地弹幕] 优酷搜索失败: " + (e && e.message? e.message: e));
 return null;
 });
 }
@@ -1491,15 +1717,15 @@ resolve(body && body.animes && body.animes.length ? body.animes : null);
 }
 
 function doSearch(keyword, light) {
-Promise.all([biliSearch(keyword), tencentOn ? tencentSearch(keyword) : Promise.resolve(null), mergeOn ? fetchServerSearch() : Promise.resolve(null)]).then(function (triple) {
-var localB = triple[0], localT = triple[1], remote = triple[2];
+Promise.all([biliSearch(keyword), tencentSearch(keyword), youkuSearch(keyword), mergeOn ? fetchServerSearch() : Promise.resolve(null)]).then(function (quad) {
+var localB = quad[0], localT = quad[1], localY = quad[2], remote = quad[3];
 var local = null;
-if (localB || localT) local = (localB || []).concat(localT || []);
+if (localB || localT || localY) local = (localB || []).concat(localT || []).concat(localY || []);
 if (local || remote) {
 var out = [];
 if (local) out = out.concat(local);
 if (remote) { saveRemoteIds(remote, !light); out = out.concat(remote); }
-var label = (localB ? "bilibili" : "") + (localT ? (localB ? "+tencent" : "tencent") : "") + (remote ? (local ? "+server" : "server") : "");
+var label = (localB ? "bilibili" : "") + (localT ? (localB ? "+tencent" : "tencent") : "") + (localY ? ((localB || localT) ? "+youku" : "youku") : "") + (remote ? (local ? "+server" : "server") : "");
 emitSearch(out, label || "server", light);
 return;
 }
@@ -1541,8 +1767,11 @@ if (remoteIds.episodes && remoteIds.episodes[numId]) { passThrough(); return;}
 var map = loadIdMap();
 var localEp = map[numId];
 if (localEp) {
-var src = localEp.indexOf("ss") === 0 ? bili : (localEp.indexOf("|") > 0 ? tencent : null);
-var srcName = src === tencent ? "腾讯" : "B站";
+var src = null, srcName = "";
+if (localEp.indexOf("ss") === 0) { src = bili; srcName = "B站"; }
+else if (localEp.indexOf("yk:") === 0) { src = youku; localEp = localEp.slice(3); srcName = "优酷"; }
+else if (localEp.indexOf("tx:") === 0) { src = tencent; localEp = localEp.slice(3); srcName = "腾讯"; }
+else if (localEp.indexOf("|") > 0) { src = tencent; srcName = "腾讯"; }
 if (!src) { passThrough(); return; }
 src.getComments(localEp).then(function (list) {
 var comments = (list || []).map(function (c, i) {
@@ -1600,8 +1829,8 @@ if (pf.preferredPlatform && !/bilibili/i.test(pf.preferredPlatform)) { passThrou
 var parsed = extractTitleSeasonEpisode(pf.cleanFileName);
 var title = parsed.title;
 if (!title) { passThrough(); return;}
-Promise.all([biliSearch(title), tencentOn ? tencentSearch(title) : Promise.resolve(null)]).then(function (pair) {
-var animes = (pair[0] || []).concat(pair[1] || []);
+Promise.all([biliSearch(title), tencentSearch(title), youkuSearch(title)]).then(function (triple) {
+var animes = (triple[0] || []).concat(triple[1] || []).concat(triple[2] || []);
 var cleanAnimes = (animes || []).map(function (a) {
 var c = {};
 for (var k in a) c[k] = a[k];
