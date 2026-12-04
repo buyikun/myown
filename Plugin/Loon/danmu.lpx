@@ -1,9 +1,9 @@
 #!name = 弹幕本地优先
-#!desc = （构建 1204-19）拦截发往你弹幕服务地址的请求，优先用手机本地网络从 B 站、腾讯视频、优酷、爱奇艺、芒果TV直取弹幕（自动匹配与 danmu_api 同一套逻辑），搜索合并本地与服务器结果，任何失败自动放行回原服务。需要 MitM 证书；换用自己的弹幕服务地址时，把对应域名补进本插件的 MitM 名单即可。
+#!desc = 弹幕本地优先（构建 1204-20）：把弹幕抓取从服务器搬到你的手机上。插件拦截发往「弹幕服务地址」的搜索、匹配与弹幕请求，优先用手机本地网络从哔哩哔哩、腾讯视频、优酷、爱奇艺、芒果TV 五个源直取弹幕——住宅网络不易被风控，取数也更快。自动匹配移植自 danmu_api v1.22.1 的核心逻辑（文件名解析、标题归一化、年份/季号/集号校验），与服务器端同一套标准；搜索结果为本地与服务器合并显示（本地在前，标题带「from 本地·来源」标记）。每个源可独立设置直连、代理（走全局「代理策略名」策略组，可解锁港澳台限定番剧）或关闭。本地未命中或任何失败都会自动放行回原弹幕服务，不会比不用插件更差。使用前提：自备一个 dandanplay 协议的弹幕服务地址（兼容 danmu_api），开启 MitM 并把该地址的域名加入本插件 MitM 名单。预填地址为公益弹幕源示例，可直接替换为你自己的。
 #!author = buyikun
 #!homepage = https://github.com/buyikun/myown
 #!icon = https://raw.githubusercontent.com/buyikun/myown/main/icon/Danmu.png
-#!date = 2026-12-04
+#!date = 2026-12-05
 
 [Argument]
 Enable = switch,true,tag=启用本地弹幕,desc=关闭后所有请求照常发往弹幕服务地址
@@ -18,7 +18,7 @@ MangoMode = select,"直连","代理","关闭",tag=芒果TV,desc=本源取弹幕�
 ProxyPolicy = input,"",tag=代理策略名,desc=设为代理的源走此 Loon 策略组；留空回落直连
 
 [Script]
-http-request ^https?:\/\/.+?\/api\/v2\/(search\/(episodes|anime)|match|comment\/.+|bangumi\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,requires-body=true,timeout=60,argument=[{Enable},{ApiBase},{Marker},{MergeServer},{BiliMode},{TencentMode},{YoukuMode},{IqiyiMode},{MangoMode},{ProxyPolicy}],tag=弹幕本地优先 1204-19
+http-request ^https?:\/\/.+?\/api\/v2\/(search\/(episodes|anime)|match|comment\/.+|bangumi\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,requires-body=true,timeout=60,argument=[{Enable},{ApiBase},{Marker},{MergeServer},{BiliMode},{TencentMode},{YoukuMode},{IqiyiMode},{MangoMode},{ProxyPolicy}],tag=弹幕本地优先 1204-20
 
 [Mitm]
 hostname = danmu.wzy521.xyz
