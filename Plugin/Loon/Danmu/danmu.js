@@ -1,5 +1,5 @@
 /*
-* 构建 1204-4（2026-12-04）
+* 构建 1204-5（2026-12-04）
 * 弹幕本地优先 · 第二阶段：B 站源本地移植（danmu_api bilibili 源）
 * 拦截发往「弹幕服务地址」的 search/match/comment 请求，先用手机本地网络
 * 从 B 站直取弹幕（国内直连、居民 IP），B 站没有再试弹弹play 通道，
@@ -833,7 +833,7 @@ return out;
 
 function httpGetRaw(url, headers, dataType, timeoutSec) {
 return new Promise(function (resolve, reject) {
-var opts = { url: url, headers: headers || {}, timeout: timeoutSec || 15, policy: "DIRECT"};
+var opts = { url: url, headers: headers || {}, timeout: timeoutSec || 15000, policy: "DIRECT"};
 if (dataType) opts["data-type"] = dataType;
 $httpClient.get(opts, function (err, resp, data) {
 if (err) reject(new Error(String(err)));
@@ -844,7 +844,7 @@ else resolve({ status: resp && resp.status, data: data});
 
 var biliNet = {
 fetchText: function (url, headers) {
-return httpGetRaw(url, headers, null, 15).then(function (r) {
+return httpGetRaw(url, headers, null, 15000).then(function (r) {
 if (r.status!== 200) throw new Error("HTTP " + r.status + " " + url);
 return typeof r.data === "string"? r.data: String(r.data || "");
 });
@@ -853,7 +853,7 @@ fetchJson: function (url, headers) {
 return biliNet.fetchText(url, headers).then(function (t) { return JSON.parse(t);});
 },
 fetchBase64: function (url, headers) {
-return httpGetRaw(url, headers, "arraybuffer", 20).then(function (r) {
+return httpGetRaw(url, headers, "arraybuffer", 20000).then(function (r) {
 if (r.status!== 200) throw new Error("HTTP " + r.status + " " + url);
 var d = r.data;
 if (typeof d === "string") {
@@ -889,7 +889,7 @@ return next;
 var RELAY = "https://api.danmaku.weeblify.app/ddp/v1?path=";
 function fetchRelay(relayPath, timeoutSec) {
 return new Promise(function (resolve, reject) {
-$httpClient.get({ url: RELAY + relayPath, timeout: timeoutSec || 10, policy: "DIRECT"}, function (err, resp, data) {
+$httpClient.get({ url: RELAY + relayPath, timeout: timeoutSec || 10000, policy: "DIRECT"}, function (err, resp, data) {
 if (err) reject(new Error(String(err)));
 else {
 try { resolve(JSON.parse(data));}
@@ -933,7 +933,7 @@ var enabled = argOn(args.Enable, true);
 var markerOn = argOn(args.Marker, true);
 var base = String(args.ApiBase || "https://danmu.joll.cc.cd/654321").replace(/\/+$/, "");
 var url = ($request && $request.url) || "";
-console.log("[本地弹幕] 构建 1204-4 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
+console.log("[本地弹幕] 构建 1204-5 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -971,7 +971,7 @@ return null;
 
 function relaySearch(keyword) {
 var p = "/v2/search/episodes?anime=" + encodeURIComponent(keyword);
-return fetchRelay(encodeURIComponent(p), 8).then(function (j) {
+return fetchRelay(encodeURIComponent(p), 8000).then(function (j) {
 if (j && j.success && j.animes && j.animes.length) {
 if (markerOn) {
 j.animes.forEach(function (a) { a.animeTitle = "\u3010\u672c\u5730\u3011" + a.animeTitle;});
@@ -994,6 +994,7 @@ passThrough();
 }
 
 var mSearch = rest.match(/^\/api\/v2\/search\/episodes\?(.+)$/);
+  var mSearchAnime = rest.match(/^\/api\/v2\/search\/anime\?(.+)$/);
 var mComment = rest.match(/^\/api\/v2\/comment\/(\d+)/);
 var mMatch = rest.match(/^\/api\/v2\/match/);
 
@@ -1028,7 +1029,7 @@ return;
 }
 // 不是本地 ID：试弹弹play 中转（阶段一通道），失败放行
 var cpath = "/v2/comment/" + numId + "?from=0&withRelated=true&chConvert=0";
-fetchRelay(encodeURIComponent(cpath), 8).then(function (j) {
+fetchRelay(encodeURIComponent(cpath), 8000).then(function (j) {
 if (j && j.success && j.comments) {
 doneJSON({ errorCode: 0, success: true, errorMessage: "", count: j.count || j.comments.length, comments: j.comments});
 } else passThrough();
