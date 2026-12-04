@@ -1,7 +1,7 @@
 /*
-* 弹幕本地优先 · 构建 1204-23（2026-12-05）
+* 弹幕本地优先 · 构建 1204-24（2026-12-05）
 * 拦截发往所填弹幕服务地址的 search/match/comment，优先从手机本地网络直取
-* 哔哩哔哩/腾讯/优酷/爱奇艺/芒果TV 五源弹幕（移植自 danmu_api v1.22.1），未命中放行回源。
+* 爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩 五源弹幕（移植自 danmu_api v1.22.1），未命中放行回源。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置，示例地址为弹弹play 官方地址。
 */
 
@@ -4366,11 +4366,11 @@ return String(v).toLowerCase() === "true" || String(v) === "1";
 var enabled = argOn(args.Enable, true);
 var markerOn = argOn(args.Marker, true);
 var mergeOn = argOn(args.MergeServer, true);
-var biliMode = srcMode(args.BiliMode, "\u76f4\u8fde");
-var tencentMode = srcMode(args.TencentMode, "\u76f4\u8fde");
+var biliMode = srcMode(args.BiliMode, "\u5173\u95ed");
+var tencentMode = srcMode(args.TencentMode, "\u5173\u95ed");
 var youkuMode = srcMode(args.YoukuMode, "\u76f4\u8fde");
 var iqiyiMode = srcMode(args.IqiyiMode, "\u76f4\u8fde");
-var mangoMode = srcMode(args.MangoMode, "\u76f4\u8fde");
+var mangoMode = srcMode(args.MangoMode, "\u5173\u95ed");
 var proxyPolicy = String(args.ProxyPolicy || "").trim() || "DIRECT";
 // 校验手填的策略组名：不存在时在日志里明确报错并列出可用策略组，避免静默走错出口
 try {
@@ -4391,7 +4391,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1204-23 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1204-24 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
