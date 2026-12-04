@@ -1,9 +1,11 @@
 /*
-* 构建 1204-5（2026-12-04）
+* 构建 1204-6（2026-12-04）
 * 弹幕本地优先 · 第二阶段：B 站源本地移植（danmu_api bilibili 源）
 * 拦截发往「弹幕服务地址」的 search/match/comment 请求，先用手机本地网络
 * 从 B 站直取弹幕（国内直连、居民 IP），B 站没有再试弹弹play 通道，
 * 全部失败自动放行回原服务，不会比原来更差。
+* 自动匹配按文件名中的季/集号（SxxExx）对号入座选季选集，
+* 没有对应季或集号超出时不硬塞，自动回源。
 */
 
 /**
@@ -933,7 +935,7 @@ var enabled = argOn(args.Enable, true);
 var markerOn = argOn(args.Marker, true);
 var base = String(args.ApiBase || "https://danmu.joll.cc.cd/654321").replace(/\/+$/, "");
 var url = ($request && $request.url) || "";
-console.log("[本地弹幕] 构建 1204-5 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
+console.log("[本地弹幕] 构建 1204-6 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -982,6 +984,49 @@ return null;
 }).catch(function () { return null;});
 }
 
+function cnNum(t) {
+if (!t) return null;
+if (/^\d+$/.test(t)) return parseInt(t, 10);
+var map = { "\u4e00": 1, "\u4e8c": 2, "\u4e09": 3, "\u56db": 4, "\u4e94": 5, "\u516d": 6, "\u4e03": 7, "\u516b": 8, "\u4e5d": 9 };
+if (t === "\u5341") return 10;
+if (t.charAt(0) === "\u5341" && map[t.charAt(1)]) return 10 + map[t.charAt(1)];
+if (map[t.charAt(0)] && t.charAt(1) === "\u5341") return map[t.charAt(0)] * 10;
+return map[t] || null;
+}
+function seasonOfTitle(t) {
+var m = String(t || "").match(/\u7b2c\s*([0-9\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341]+)\s*\u5b63/);
+if (m) return cnNum(m[1]) || 1;
+return 1;
+}
+function parseSE(raw) {
+var m = String(raw || "").match(/[Ss](\d{1,2})\s*[Ee](\d{1,3})/);
+if (m) return { season: parseInt(m[1], 10), episode: parseInt(m[2], 10) };
+return null;
+}
+function pickBiliMatch(animes, rawName) {
+if (!animes || !animes.length) return null;
+var se = parseSE(rawName);
+var wantDub = /\u65e5\u8bed|\u65e5\u914d/.test(rawName || "");
+var scored = animes.map(function (a, i) {
+var season = seasonOfTitle(a.animeTitle);
+var dub = /\u65e5\u8bed\u7248|\u65e5\u914d\u7248/.test(a.animeTitle || "");
+var score = i;
+if (se) score += (season === se.season ? 0 : 1000);
+if (dub && !wantDub) score += 100;
+return { a: a, score: score, season: season };
+}).sort(function (x, y) { return x.score - y.score; });
+var best = scored[0];
+if (se && best.season !== se.season) return null;
+var eps = best.a.episodes || [];
+if (!eps.length) return null;
+var idx = 0;
+if (se && se.episode >= 1) {
+if (se.episode > eps.length) return null;
+idx = se.episode - 1;
+}
+return { anime: best.a, episode: eps[idx], index: idx };
+}
+
 function doSearch(keyword) {
 biliSearch(keyword).then(function (animes) {
 if (animes) { emitSearch(animes, "bilibili"); return;}
@@ -998,12 +1043,12 @@ var mSearch = rest.match(/^\/api\/v2\/search\/episodes\?(.+)$/);
 var mComment = rest.match(/^\/api\/v2\/comment\/(\d+)/);
 var mMatch = rest.match(/^\/api\/v2\/match/);
 
-if (mSearch) {
-var qs = mSearch[1];
+if (mSearch || mSearchAnime) {
+var qs = (mSearch || mSearchAnime)[1];
 var kw = "";
 qs.split("&").forEach(function (kv) {
 var p = kv.split("=");
-if (p[0] === "anime") kw = decodeURIComponent(p.slice(1).join("=") || "");
+if (p[0] === "anime" || p[0] === "keyword") kw = decodeURIComponent(p.slice(1).join("=") || "");
 });
 if (!kw) { passThrough(); return;}
 doSearch(kw);
@@ -1043,9 +1088,11 @@ try { body = JSON.parse($request.body || "{}");} catch (e) { body = {};}
 var title = cleanTitle(body.fileName || body.animeTitle || "");
 if (!title) { passThrough(); return;}
 biliSearch(title).then(function (animes) {
-var hit = animes && animes.length? animes[0]: null;
-if (hit && hit.episodes && hit.episodes.length) {
-var ep = hit.episodes[0];
+var picked = pickBiliMatch(animes, body.fileName || body.animeTitle || "");
+var hit = picked? picked.anime: null;
+if (hit) {
+var ep = picked.episode;
+console.log("[本地弹幕] 本地匹配: " + hit.animeTitle + " 第" + (picked.index + 1) + "集");
 doneJSON({
 errorCode: 0, success: true, errorMessage: "", isMatched: true,
 matches: [{
