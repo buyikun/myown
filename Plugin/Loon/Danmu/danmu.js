@@ -1,5 +1,5 @@
 /*
-* 构建 1204-19（2026-12-05）
+* 构建 1204-20（2026-12-05）
 * 弹幕本地优先 · B 站 + 腾讯视频 + 优酷 + 爱奇艺 + 芒果TV 五源本地移植 + danmu_api v1.22.1 自动匹配核心逻辑移植
 * 返回形态逐字段与原项目 danmu_api 对齐；本地标题格式：标题(年份)【类型】from 本地·来源。
 * 搜索合并本地与所填弹幕服务的结果（本地在前，可在插件参数里关闭）；未命中放行回原服务。
@@ -4349,7 +4349,7 @@ try {
 function policyFor(mode) { return mode === "\u4ee3\u7406" ? proxyPolicy : "DIRECT"; }
 var base = String(args.ApiBase || "https://danmu.wzy521.xyz/00").replace(/\/+$/, "");
 var url = ($request && $request.url) || "";
-console.log("[本地弹幕] 构建 1204-19 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
+console.log("[本地弹幕] 构建 1204-20 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
