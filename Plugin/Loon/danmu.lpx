@@ -1,5 +1,5 @@
 #!name = 弹幕本地优先
-#!desc = （构建 1204-13）拦截发往你弹幕服务地址的请求，优先用手机本地网络从 B 站、腾讯视频直取弹幕（自动匹配与 danmu_api 同一套逻辑），搜索合并本地与服务器结果，任何失败自动放行回原服务。需要 MitM 证书；换用自己的弹幕服务地址时，把对应域名补进本插件的 MitM 名单即可。
+#!desc = （构建 1204-14）拦截发往你弹幕服务地址的请求，优先用手机本地网络从 B 站、腾讯视频直取弹幕（自动匹配与 danmu_api 同一套逻辑），搜索合并本地与服务器结果，任何失败自动放行回原服务。需要 MitM 证书；换用自己的弹幕服务地址时，把对应域名补进本插件的 MitM 名单即可。
 #!author = buyikun
 #!homepage = https://github.com/buyikun/myown
 #!date = 2026-12-04
@@ -12,7 +12,7 @@ MergeServer = switch,true,tag=合并服务器结果,desc=搜索时把弹幕服�
 Tencent = switch,true,tag=腾讯视频,desc=搜索与匹配时从腾讯视频取本地弹幕；关闭则只用 B 站
 
 [Script]
-http-request ^https?:\/\/.+?\/api\/v2\/(search\/(episodes|anime)|match|comment\/.+|bangumi\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,requires-body=true,timeout=60,argument=[{Enable},{ApiBase},{Marker},{MergeServer},{Tencent}],tag=弹幕本地优先 1204-13
+http-request ^https?:\/\/.+?\/api\/v2\/(search\/(episodes|anime)|match|comment\/.+|bangumi\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,requires-body=true,timeout=60,argument=[{Enable},{ApiBase},{Marker},{MergeServer},{Tencent}],tag=弹幕本地优先 1204-14
 
 [Mitm]
 hostname = danmu.joll.cc.cd, vercel.buyikun.dpdns.org
