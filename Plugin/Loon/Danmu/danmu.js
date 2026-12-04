@@ -1,10 +1,8 @@
 /*
-* 构建 1204-21（2026-12-05）
-* 弹幕本地优先 · B 站 + 腾讯视频 + 优酷 + 爱奇艺 + 芒果TV 五源本地移植 + danmu_api v1.22.1 自动匹配核心逻辑移植
-* 返回形态逐字段与原项目 danmu_api 对齐；本地标题格式：标题(年份)【类型】from 本地·来源。
-* 搜索合并本地与所填弹幕服务的结果（本地在前，可在插件参数里关闭）；未命中放行回原服务。
-* 每源 直连/代理/关闭 三段选择 + 全局代理策略名；爱奇艺弹幕分段为静态 Brotli 压缩，内置纯 JS 解压。
-* 发布版不含任何个人配置：弹幕服务地址仅预填弹弹play 官方地址作示例，MitM 名单请按自己所用地址在本地增补。
+* 弹幕本地优先 · 构建 1204-22（2026-12-05）
+* 拦截发往所填弹幕服务地址的 search/match/comment，优先从手机本地网络直取
+* 哔哩哔哩/腾讯/优酷/爱奇艺/芒果TV 五源弹幕（移植自 danmu_api v1.22.1），未命中放行回源。
+* 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名；发布版无个人配置，示例地址为弹弹play 官方地址。
 */
 
 /**
@@ -4349,7 +4347,7 @@ try {
 function policyFor(mode) { return mode === "\u4ee3\u7406" ? proxyPolicy : "DIRECT"; }
 var base = String(args.ApiBase || "https://api.dandanplay.net").replace(/\/+$/, "");
 var url = ($request && $request.url) || "";
-console.log("[本地弹幕] 构建 1204-21 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
+console.log("[本地弹幕] 构建 1204-22 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
