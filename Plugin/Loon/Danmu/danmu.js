@@ -1,8 +1,8 @@
 /*
-* 构建 1204-10（2026-12-04）
+* 构建 1204-11（2026-12-04）
 * 弹幕本地优先 · B 站源本地移植 + danmu_api v1.22.1 自动匹配核心逻辑移植
-* 五个接口的返回形态逐字段与原项目 danmu_api 对齐（以作者实例实测响应为准）。
-* 拦截 search/match/comment/bangumi，未命中自动放行回原服务。
+* 返回形态逐字段与原项目 danmu_api 对齐；本地标题格式：标题(年份)【类型】from 本地。
+* 搜索合并本地与所填弹幕服务的结果（本地在前）；未命中自动放行回原服务。
 */
 
 /**
@@ -637,11 +637,19 @@ function createBilibiliSource(net, options) {
           .replace(/:/g, '：')
           .trim();
 
+        var yr = null;
+        if (item.pubdate) {
+          if (typeof item.pubdate === 'number') yr = new Date(item.pubdate * 1000).getFullYear();
+          else if (typeof item.pubdate === 'string' && item.pubdate.length >= 4) yr = parseInt(item.pubdate.substring(0, 4), 10) || null;
+        }
+        if (!yr && item.pubtime) yr = new Date(item.pubtime * 1000).getFullYear();
+
         items.push({
           animeId: 'ss' + sid,
           seasonId: sid,
           animeTitle: title,
           imageUrl: item.cover || '',
+          year: yr,
           type: extractMediaType(item.season_type_name)
         });
       }
@@ -652,6 +660,7 @@ function createBilibiliSource(net, options) {
             animeId: entry.animeId,
             animeTitle: entry.animeTitle,
             imageUrl: entry.imageUrl || '',
+            year: entry.year || null,
             type: entry.type,
             episodes: episodes
           };
@@ -1248,7 +1257,7 @@ var enabled = argOn(args.Enable, true);
 var markerOn = argOn(args.Marker, true);
 var base = String(args.ApiBase || "https://danmu.joll.cc.cd/654321").replace(/\/+$/, "");
 var url = ($request && $request.url) || "";
-console.log("[本地弹幕] 构建 1204-10 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
+console.log("[本地弹幕] 构建 1204-11 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -1258,18 +1267,19 @@ var rest = url.slice(base.length);
 var bili = createBilibiliSource(biliNet, { limit: 8000});
 
 function emitSearch(animes, sourceName, light) {
-console.log("[本地弹幕] 本地搜索(" + sourceName + ")命中 " + animes.length + " 条");
-var out = animes;
-if (light) {
-out = animes.map(function (a) {
+console.log("[本地弹幕] 搜索(" + sourceName + ")命中 " + animes.length + " 条");
+var out = animes.map(function (a) {
+if (!a.__local) return a;
+var c = {};
+for (var k in a) { if (k !== "__local" && k !== "cleanTitle") c[k] = a[k]; }
+if (!light) return c;
 return {
-animeId: a.animeId, bangumiId: String(a.animeId), animeTitle: a.animeTitle,
-aliases: [], type: a.type, typeDescription: a.typeDescription,
-imageUrl: a.imageUrl || "", startDate: "", episodeCount: (a.episodes || []).length,
+animeId: c.animeId, bangumiId: String(c.animeId), animeTitle: c.animeTitle,
+aliases: [], type: c.type, typeDescription: c.typeDescription,
+imageUrl: c.imageUrl || "", startDate: "", episodeCount: (c.episodes || []).length,
 rating: 0, isFavorited: false, source: "bilibili"
 };
 });
-}
 doneJSON({ errorCode: 0, success: true, errorMessage: "", animes: out});
 }
 
@@ -1279,8 +1289,10 @@ if (!results ||!results.length) return null;
 var map = loadIdMap();
 var animes = results.slice(0, 10).map(function (a, idx) {
 return {
+__local: 1,
 animeId: (function () { var n = parseInt(String(a.animeId || "").replace(/\D/g, ""), 10); return n || (900000 + idx); })(),
-animeTitle: (markerOn ? "\u3010\u672c\u5730\u3011" : "") + a.animeTitle,
+cleanTitle: a.animeTitle,
+animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (a.type || "\u52a8\u6f2b") + "\u3011from " + (markerOn ? "\u672c\u5730" : "bilibili"),
 type: a.type || "tvseries",
 typeDescription: a.type || "tvseries",
 imageUrl: a.imageUrl || "",
@@ -1311,9 +1323,46 @@ return null;
 }).catch(function () { return null;});
 }
 
+var REMOTE_KEY = "danmu_remote_ids_v1";
+function loadRemoteIds() {
+try { return JSON.parse($persistentStore.read(REMOTE_KEY) || "{}");} catch (e) { return {};}
+}
+function saveRemoteIds(animes, withEpisodes) {
+var reg = loadRemoteIds();
+reg.animes = reg.animes || {};
+reg.episodes = reg.episodes || {};
+animes.forEach(function (a) {
+if (a.animeId) reg.animes[String(a.animeId)] = 1;
+if (withEpisodes) (a.episodes || []).forEach(function (ep) { if (ep.episodeId) reg.episodes[String(ep.episodeId)] = 1; });
+});
+["animes", "episodes"].forEach(function (k) {
+var ks = Object.keys(reg[k]);
+while (ks.length > 3000) { delete reg[k][ks.shift()]; }
+});
+$persistentStore.write(JSON.stringify(reg), REMOTE_KEY);
+}
+function fetchServerSearch() {
+return new Promise(function (resolve) {
+$httpClient.get({ url: url, timeout: 8000, policy: "DIRECT" }, function (err, resp, data) {
+if (err || !data) { resolve(null); return; }
+try {
+var body = JSON.parse(data);
+resolve(body && body.animes && body.animes.length ? body.animes : null);
+} catch (e) { resolve(null); }
+});
+});
+}
+
 function doSearch(keyword, light) {
-biliSearch(keyword).then(function (animes) {
-if (animes) { emitSearch(animes, "bilibili", light); return;}
+Promise.all([biliSearch(keyword), fetchServerSearch()]).then(function (pair) {
+var local = pair[0], remote = pair[1];
+if (local || remote) {
+var out = [];
+if (local) out = out.concat(local);
+if (remote) { saveRemoteIds(remote, !light); out = out.concat(remote); }
+emitSearch(out, local ? (remote ? "bilibili+server" : "bilibili") : "server", light);
+return;
+}
 relaySearch(keyword).then(function (animes2) {
 if (animes2) { emitSearch(animes2, "弹弹play"); return;}
 console.log("[本地弹幕] 本地无结果，放行回源");
@@ -1335,7 +1384,11 @@ qs.split("&").forEach(function (kv) {
 var p = kv.split("=");
 if (p[0] === "anime" || p[0] === "keyword") kw = decodeURIComponent(p.slice(1).join("=") || "");
 });
-kw = kw.replace(/\u3010\u672c\u5730\u3011/g, "").trim();
+kw = kw.replace(/\u3010\u672c\u5730\u3011/g, "")
+  .replace(/\((?:19|20)\d{2}\)|\(N\/A\)/g, "")
+  .replace(/\u3010[^\u3011]*\u3011\s*from\s+\S+\s*$/i, "")
+  .replace(/\s*from\s+\S+\s*$/i, "")
+  .trim();
 if (!kw) { passThrough(); return;}
 doSearch(kw, !!mSearchAnime);
 return;
@@ -1343,6 +1396,8 @@ return;
 
 if (mComment) {
 var numId = mComment[1];
+var remoteIds = loadRemoteIds();
+if (remoteIds.episodes && remoteIds.episodes[numId]) { passThrough(); return;}
 var map = loadIdMap();
 var biliEp = map[numId];
 if (biliEp) {
@@ -1405,7 +1460,7 @@ biliSearch(title).then(function (animes) {
 var cleanAnimes = (animes || []).map(function (a) {
 var c = {};
 for (var k in a) c[k] = a[k];
-c.animeTitle = String(a.animeTitle || "").replace("\u3010\u672c\u5730\u3011", "");
+c.animeTitle = a.cleanTitle || String(a.animeTitle || "");
 return c;
 });
 var res = matchAniAndEpCore(parsed.season, parsed.episode, parsed.year, cleanAnimes, title);
@@ -1416,7 +1471,7 @@ doneJSON({
 errorCode: 0, success: true, errorMessage: "", isMatched: true,
 matches: [{
 episodeId: ep.episodeId, animeId: hit.animeId,
-animeTitle: hit.animeTitle.replace("\u3010\u672c\u5730\u3011", ""), episodeTitle: ep.episodeTitle,
+animeTitle: (function () { var full = (animes || []).filter(function (x) { return x.animeId === hit.animeId; })[0]; return full ? full.animeTitle : hit.animeTitle; })(), episodeTitle: ep.episodeTitle,
 type: hit.type, typeDescription: hit.typeDescription, shift: 0, imageUrl: hit.imageUrl || "", url: ep.url || ""
 }]
 });
