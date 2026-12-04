@@ -1,5 +1,5 @@
 #!name = 弹幕本地优先
-#!desc = 弹幕本地优先（构建 1204-22）\n【简介】\n把弹幕抓取从服务器搬到你的手机上：拦截发往「弹幕服务地址」的搜索、匹配与弹幕请求，优先用手机本地网络从哔哩哔哩、腾讯视频、优酷、爱奇艺、芒果TV 五个源直取弹幕，住宅网络不易被风控。自动匹配与 danmu_api 同一套逻辑；本地未命中或失败自动放行回原服务，不会比不用插件更差。\n【简单帮助】\n1. 播放器与插件里填同一个弹幕服务地址（预填为弹弹play 官方地址示例，可换成你自己的 danmu_api 地址）\n2. 把该地址的域名加入本插件 MitM 名单，并开启 MitM 证书\n3. 每源可设直连/代理/关闭；选代理的源走「代理策略名」里填的策略组，可解锁港澳台限定番剧\n更多说明见脚本文件头部。
+#!desc = 弹幕本地优先（构建 1204-23）\n【简介】\n把弹幕抓取从服务器搬到你的手机上：拦截发往「弹幕服务地址」的搜索、匹配与弹幕请求，优先用手机本地网络从哔哩哔哩、腾讯视频、优酷、爱奇艺、芒果TV 五个源直取弹幕，住宅网络不易被风控。自动匹配与 danmu_api 同一套逻辑；本地未命中或失败自动放行回原服务，不会比不用插件更差。\n【简单帮助】\n1. 播放器与插件里填同一个弹幕服务地址（预填为弹弹play 官方地址示例，可换成你自己的 danmu_api 地址）\n2. 把该地址的域名加入本插件 MitM 名单，并开启 MitM 证书\n3. 每源可设直连/代理/关闭；选代理的源走「代理策略名」里填的策略组，可解锁港澳台限定番剧\n更多说明见脚本文件头部。
 #!author = buyikun
 #!homepage = https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js
 #!icon = https://raw.githubusercontent.com/buyikun/myown/main/icon/Danmu.png
@@ -16,9 +16,12 @@ YoukuMode = select,"直连","代理","关闭",tag=优酷视频,desc=本源取弹
 IqiyiMode = select,"直连","代理","关闭",tag=爱奇艺,desc=本源取弹幕方式：直连走手机网络；代理走下方策略组；关闭则该源不参与
 MangoMode = select,"直连","代理","关闭",tag=芒果TV,desc=本源取弹幕方式：直连走手机网络；代理走下方策略组；关闭则该源不参与
 ProxyPolicy = input,"",tag=代理策略名,desc=设为代理的源走此 Loon 策略组；留空回落直连
+DanmuLimit = input,"8000",tag=弹幕条数上限,desc=每集最多返回的弹幕条数（仅本地源）；填 0 表示不限制
+RedisRest = input,"",tag=云缓存地址（选填）,desc=Upstash Redis 的 REST 地址；与下方令牌都填了才启用云缓存（弹幕缓存 24 小时、搜索缓存 10 分钟）
+RedisToken = input,"",tag=云缓存令牌（选填）,desc=Upstash Redis 的读写令牌
 
 [Script]
-http-request ^https?:\/\/.+?\/api\/v2\/(search\/(episodes|anime)|match|comment\/.+|bangumi\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,requires-body=true,timeout=60,argument=[{Enable},{ApiBase},{Marker},{MergeServer},{BiliMode},{TencentMode},{YoukuMode},{IqiyiMode},{MangoMode},{ProxyPolicy}],tag=弹幕本地优先 1204-22
+http-request ^https?:\/\/.+?\/api\/v2\/(search\/(episodes|anime)|match|comment\/.+|bangumi\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,requires-body=true,timeout=60,argument=[{Enable},{ApiBase},{Marker},{MergeServer},{BiliMode},{TencentMode},{YoukuMode},{IqiyiMode},{MangoMode},{ProxyPolicy},{DanmuLimit},{RedisRest},{RedisToken}],tag=弹幕本地优先 1204-23
 
 [Mitm]
 hostname = api.dandanplay.net
