@@ -1,11 +1,8 @@
 /*
-* 构建 1204-6（2026-12-04）
-* 弹幕本地优先 · 第二阶段：B 站源本地移植（danmu_api bilibili 源）
-* 拦截发往「弹幕服务地址」的 search/match/comment 请求，先用手机本地网络
-* 从 B 站直取弹幕（国内直连、居民 IP），B 站没有再试弹弹play 通道，
-* 全部失败自动放行回原服务，不会比原来更差。
-* 自动匹配按文件名中的季/集号（SxxExx）对号入座选季选集，
-* 没有对应季或集号超出时不硬塞，自动回源。
+* 构建 1204-7（2026-12-04）
+* 弹幕本地优先 · B 站源本地移植 + danmu_api v1.22.1 自动匹配核心逻辑移植
+* 自动匹配与 danmu_api 同一套规则（标题/年份/季号校验、集标题过滤、
+* 按集标题集号选集、多集优先），命中不了自动放行回原服务由其完整管线处理。
 */
 
 /**
@@ -810,6 +807,306 @@ function createBilibiliSource(net, options) {
     getComments: getComments
   };
 }
+/*
+* match-core.js — danmu_api v1.22.1 自动匹配核心逻辑的忠实移植
+* 来源：danmu_api/apis/dandan-api.js + utils/common-util.js + configs/envs.js 默认值
+* 移植范围（决定匹配对错的确定性核心）：
+*   parseFileName / extractTitleSeasonEpisode(+cleanSeriesFileTitle)
+*   normalizeTitleForMatch / matchYear / matchSeason / convertChineseNumber
+*   filterEpisodesByTitle（EPISODE_TITLE_FILTER 上游默认正则，逐字提取）
+*   filterSameEpisodeTitle / findEpisodeByNumber / matchAniAndEp 主循环
+* 未移植（服务端层，本地命中不了时放行回源由真 danmu_api 处理）：
+*   缓存、AI 匹配、映射表、跨季顺延、平台偏好评分（SenPlayer 不传平台偏好，
+*   本地也只有 B 站一个源，platform 恒为 null，与上游同条件下的路径一致）
+* 繁转简：上游用 opencc 全字典，本地用常用字子集（标题比对场景足够）。
+*/
+
+var T2S_MAP = {"來":"来","個":"个","們":"们","備":"备","傳":"传","劇":"剧","劍":"剑","動":"动","參":"参","叢":"丛","嚴":"严","囑":"嘱","國":"国","圍":"围","圓":"圆","圖":"图","團":"团","執":"执","堅":"坚","堯":"尧","報":"报","場":"场","塊":"块","塗":"涂","塚":"冢","塵":"尘","塹":"堑","墊":"垫","墜":"坠","墮":"堕","墳":"坟","墾":"垦","壇":"坛","壓":"压","壘":"垒","壞":"坏","壟":"垄","壩":"坝","壯":"壮","壺":"壶","壽":"寿","夠":"够","夢":"梦","夾":"夹","奐":"奂","奧":"奥","奪":"夺","奮":"奋","妝":"妆","姦":"奸","姪":"侄","娛":"娱","婦":"妇","媽":"妈","嫻":"娴","嬰":"婴","嬸":"婶","孫":"孙","學":"学","孿":"孪","實":"实","寧":"宁","寵":"宠","寶":"宝","將":"将","專":"专","尋":"寻","對":"对","導":"导","尷":"尴","屆":"届","屍":"尸","屢":"屡","層":"层","屨":"屦","屬":"属","岡":"冈","峽":"峡","崍":"崃","崑":"昆","崙":"仑","崢":"峥","嶄":"崭","嶇":"岖","嶺":"岭","嶼":"屿","嶽":"岳","巋":"岿","巒":"峦","巔":"巅","巖":"岩","帀":"匝","帥":"帅","師":"师","帳":"帐","帶":"带","幀":"帧","幃":"帏","幗":"帼","幘":"帻","幙":"幕","幟":"帜","幣":"币","幫":"帮","幬":"帱","幹":"干","幾":"几","庒":"庄","庫":"库","廁":"厕","廂":"厢","廄":"厩","廈":"厦","廐":"厩","廕":"荫","廚":"厨","廝":"厮","廟":"庙","廠":"厂","廡":"庑","廩":"廪","廬":"庐","廳":"厅","廸":"迪","廻":"回","弒":"弑","弔":"吊","強":"强","彆":"别","彌":"弥","彎":"弯","彙":"汇","彚":"汇","彥":"彦","後":"后","徑":"径","從":"从","徠":"徕","復":"复","徵":"征","徹":"彻","恆":"恒","恥":"耻","悅":"悦","悵":"怅","悶":"闷","悽":"凄","惱":"恼","惲":"恽","惻":"恻","愜":"惬","愴":"怆","愷":"恺","愾":"忾","慄":"栗","慍":"愠","慘":"惨","慚":"惭","慟":"恸","慪":"怄","慫":"怂","慳":"悭","慼":"戚","慽":"戚","慾":"欲","憂":"忧","憊":"惫","憐":"怜","憑":"凭","憚":"惮","憤":"愤","憫":"悯","憮":"抚","懇":"恳","懌":"怿","懍":"懔","懟":"怼","懲":"惩","懶":"懒","懷":"怀","懸":"悬","懺":"忏","懼":"惧","懾":"慑","戀":"恋","戰":"战","戶":"户","拋":"抛","拏":"拿","挾":"挟","捫":"扪","掃":"扫","掙":"挣","時":"时","會":"会","東":"东","樂":"乐","歡":"欢","歲":"岁","歷":"历","殺":"杀","沒":"没","為":"为","爾":"尔","牆":"墙","獨":"独","獵":"猎","獸":"兽","現":"现","瑪":"玛","環":"环","產":"产","畫":"画","當":"当","瘋":"疯","療":"疗","發":"发","監":"监","盤":"盘","眾":"众","禍":"祸","種":"种","稱":"称","競":"竞","筆":"笔","簡":"简","紀":"纪","約":"约","紅":"红","納":"纳","純":"纯","級":"级","紛":"纷","紹":"绍","終":"终","組":"组","結":"结","絕":"绝","絡":"络","給":"给","統":"统","絲":"丝","經":"经","綠":"绿","維":"维","綱":"纲","網":"网","綿":"绵","緣":"缘","編":"编","緩":"缓","緯":"纬","練":"练","縫":"缝","縮":"缩","縱":"纵","總":"总","績":"绩","織":"织","繩":"绳","繪":"绘","繼":"继","繽":"缤","續":"续","纏":"缠","纖":"纤","聖":"圣","聲":"声","與":"与","萬":"万","處":"处","術":"术","視":"视","話":"话","語":"语","變":"变","讓":"让","讚":"赞","負":"负","財":"财","貢":"贡","貧":"贫","貨":"货","販":"贩","貪":"贪","貫":"贯","責":"责","貴":"贵","買":"买","貸":"贷","費":"费","貼":"贴","貿":"贸","賀":"贺","資":"资","賊":"贼","賤":"贱","賦":"赋","賬":"账","賭":"赌","賺":"赚","購":"购","賽":"赛","贈":"赠","贏":"赢","贓":"赃","贖":"赎","贛":"赣","趕":"赶","趙":"赵","趨":"趋","跡":"迹","踐":"践","蹤":"踪","躍":"跃","軟":"软","較":"较","輕":"轻","輛":"辆","輝":"辉","輸":"输","輻":"辐","輾":"辗","輿":"舆","轄":"辖","轅":"辕","轉":"转","轍":"辙","轟":"轰","這":"这","連":"连","進":"进","運":"运","過":"过","遠":"远","還":"还","邊":"边","錄":"录","長":"长","門":"门","開":"开","間":"间","關":"关","際":"际","離":"离","雲":"云","電":"电","靈":"灵","須":"须","頗":"颇","領":"领","頭":"头","頸":"颈","頻":"频","顫":"颤","顴":"颧","風":"风","颯":"飒","颶":"飓","飄":"飘","飆":"飙","飛":"飞","飢":"饥","飯":"饭","飲":"饮","飼":"饲","飽":"饱","飾":"饰","餉":"饷","餌":"饵","餒":"馁","餘":"余","餛":"馄","餡":"馅","館":"馆","餿":"馊","饅":"馒","饉":"馑","饋":"馈","饌":"馔","饒":"饶","饞":"馋","饢":"馕","馬":"马","魚":"鱼","鳥":"鸟","鳳":"凤","麼":"么","點":"点","齊":"齐","龍":"龙"};
+
+function simplizedStr(value) {
+  if (!value) return value;
+  var out = "";
+  var s = String(value);
+  for (var i = 0; i < s.length; i++) {
+    var ch = s.charAt(i);
+    out += T2S_MAP[ch] || ch;
+  }
+  return out;
+}
+
+function stripNonTitleChars(str) {
+  if (!str) return "";
+  return String(str).replace(/[^一-龥㐀-䶿\u{20000}-\u{2EE5F}\u{30000}-\u{323AF}ぁ-ヿ･-ﾟ가-퟿a-zA-Z0-9０-９Ａ-Ｚａ-ｚⅠ-ⅿЀ-ӿÀ-ɏͰ-Ͽ]/gu, "");
+}
+
+function normalizeTitleForMatch(str) {
+  if (!str) return "";
+  return stripNonTitleChars(simplizedStr(String(str)));
+}
+
+function convertChineseNumber(chineseNumber) {
+  if (/^\d+$/.test(chineseNumber)) return Number(chineseNumber);
+  var digits = { "零":0,"一":1,"二":2,"三":3,"四":4,"五":5,"六":6,"七":7,"八":8,"九":9,"壹":1,"貳":2,"參":3,"肆":4,"伍":5,"陸":6,"柒":7,"捌":8,"玖":9 };
+  var units = { "十":10,"百":100,"千":1000,"拾":10,"佰":100,"仟":1000 };
+  var result = 0, current = 0, lastUnit = 1;
+  for (var i = 0; i < chineseNumber.length; i++) {
+    var ch = chineseNumber.charAt(i);
+    if (digits[ch] !== undefined) {
+      current = digits[ch];
+    } else if (units[ch] !== undefined) {
+      var unit = units[ch];
+      if (current === 0) current = 1;
+      if (unit >= lastUnit) result = current * unit;
+      else result += current * unit;
+      lastUnit = unit;
+      current = 0;
+    }
+  }
+  if (current > 0) result += current;
+  return result;
+}
+
+function extractYearFromTitle(animeTitle) {
+  var m = String(animeTitle || "").match(/\((\d{4})\)/);
+  return m ? parseInt(m[1], 10) : null;
+}
+
+function matchYear(anime, queryYear) {
+  if (!queryYear) return true;
+  var animeYear = extractYearFromTitle(anime.animeTitle);
+  if (!animeYear) return true;
+  return animeYear === queryYear;
+}
+
+function matchSeason(anime, queryTitle, season) {
+  var m = anime.animeTitle.match(/^(.*?)\(\d{4}\)/);
+  var originalTitle = m ? m[1].trim() : anime.animeTitle.split("(")[0].trim();
+  var normalizedAnimeTitle = normalizeTitleForMatch(originalTitle);
+  var normalizedQueryTitle = normalizeTitleForMatch(queryTitle);
+  if (normalizedAnimeTitle.includes(normalizedQueryTitle)) {
+    if (normalizedAnimeTitle.startsWith(normalizedQueryTitle)) {
+      var afterTitle = normalizedAnimeTitle.substring(normalizedQueryTitle.length).trim();
+      if (afterTitle === "" && season === 1) return true;
+      var seasonIndex = afterTitle.match(/\d+/);
+      if (seasonIndex && seasonIndex[0] === season.toString()) return true;
+      var chineseNumber = afterTitle.match(/[一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾]+/);
+      if (chineseNumber && convertChineseNumber(chineseNumber[0]) === season) return true;
+    }
+    return false;
+  }
+  return false;
+}
+
+var EPISODE_TITLE_FILTER = null;
+try {
+  EPISODE_TITLE_FILTER = new RegExp("^(.*?)(?:" + "(\u7279\u522b|\u60ca\u559c|\u7eb3\u51c9)?\u4f01\u5212(?!(\u4e66|\u6848|\u90e8))|\u5408\u4f19\u4eba\u624b\u8bb0|\u8d85\u524d(\u8425\u4e1a|vlog)?|\u901f\u89c8|vlog|(?<!(Chain|Chemical|Nuclear|\u8fde\u9501|\u5316\u5b66|\u6838|\u751f\u5316|\u751f\u7406|\u5e94\u6fc0))reaction|(?<!(\u5355))\u7eaf\u4eab|\u52a0\u66f4(\u7248|\u7bc7)?|\u62a2\u5148(\u770b|\u7248|\u96c6|\u7bc7)?|(?<!(\u88ab|\u4e89|\u8c01))\u62a2[\u5148\u9c9c](?!(\u4e00\u6b65|\u624b|\u653b|\u4e86|\u544a|\u8a00|\u673a|\u8bdd))|\u62a2\u9c9c|\u9884\u544a(?!(\u51fd|\u4fe1|\u4e66|\u72af))|(?<!(\u6b7b\u4ea1|\u6050\u6016|\u7075\u5f02|\u602a\u8c08))\u82b1\u7d6e(\u72ec\u5bb6)?|(?<!(\u4e00|\u76f4))\u76f4\u62cd|(\u5236\u4f5c|\u62cd\u6444|\u5e55\u540e|\u82b1\u7d6e|\u672a\u64ad|\u72ec\u5bb6|\u6f14\u5458|\u5bfc\u6f14|\u4e3b\u521b|\u6740\u9752|\u63a2\u73ed|\u6536\u5b98|\u5f00\u64ad|\u5148\u5bfc|\u5f69\u86cb|NG|\u56de\u987e|\u9ad8\u5149|\u4e2a\u4eba|\u4e3b\u521b)\u7279\u8f91|(?<!(\u884c\u52a8|\u8ba1\u5212|\u6e38\u620f|\u4efb\u52a1|\u5371\u673a|\u795e\u79d8|\u9ec4\u91d1))\u5f69\u86cb|(?<!(\u5acc\u7591\u4eba|\u8bc1\u4eba|\u5bb6\u5c5e|\u5f8b\u5e08|\u8b66\u65b9|\u51f6\u624b|\u6b7b\u8005))\u4e13\u8bbf|(?<!(\u8bc1\u4eba))\u91c7\u8bbf(?!(\u5438\u8840\u9b3c|\u9b3c))|(\u6b63\u5f0f|\u89d2\u8272|\u5148\u5bfc|\u6982\u5ff5|\u9996\u66dd|\u5b9a\u6863|\u5267\u60c5|\u52a8\u753b|\u5ba3\u4f20|\u4e3b\u9898\u66f2|\u5370\u8c61)[\\s\\.]*[Pp\uff30\uff50][Vv\uff36\uff56]|(?<!(\u9e26|\u96ea|\u7eb8|\u76f8|\u7167|\u56fe|\u540d|\u5927))\u7247\u82b1|(?<!(\u9000\u5c45|\u56de\u5f52|\u8d70\u5411|\u8f6c\u6218|\u9690\u8eab|\u85cf\u8eab|\u7684))\u5e55\u540e(?!(\u4e3b\u8c0b|\u4e3b\u4f7f|\u9ed1\u624b|\u771f\u51f6|\u73a9\u5bb6|\u8001\u677f|\u91d1\u4e3b|\u82f1\u96c4|\u529f\u81e3|\u63a8\u624b|\u5927\u4f6c|\u64cd\u7eb5|\u4ea4\u6613|\u7b56\u5212|\u535a\u5f08|BOSS|\u771f\u76f8))(\u6545\u4e8b|\u82b1\u7d6e|\u72ec\u5bb6)?|\u884d\u751f(?!(\u54c1|\u7269|\u517d))|\u756a\u5916(?!(\u5730|\u4eba))|\u76f4\u64ad(\u966a\u770b|\u56de\u987e)|\u672a\u64ad(\u7247\u6bb5)?|\u4f1a\u5458(\u4e13\u4eab|\u52a0\u957f|\u5c0a\u4eab|\u4e13\u5c5e|\u7248)?|(?<!(\u63d0\u53d6|\u5438\u6536|\u751f\u547d|\u9b54\u6cd5|\u4fee\u62a4|\u7f8e\u767d))\u7cbe\u534e|\u770b\u70b9|\u901f\u770b|\u89e3\u8bfb(?!.*(\u5bc6\u6587|\u5bc6\u7801|\u5bc6\u7535|\u7535\u62a5|\u6863\u6848|\u4e66\u4fe1|\u9057\u4e66|\u7891\u6587|\u4ee3\u7801|\u4fe1\u53f7|\u6697\u53f7|\u8baf\u606f|\u8c1c\u9898|\u4eba\u5fc3|\u5507\u8bed|\u771f\u76f8|\u8c1c\u56e2|\u68a6\u5883))|(?<!(\u6848\u60c5|\u4eba\u751f|\u6b7b\u524d|\u5386\u53f2|\u4e16\u7eaa))\u56de\u987e|\u5f71\u8bc4|\u89e3\u8bf4|(?<!(\u66f4|\u4f1a|\u80fd|\u6765|\u7684|\u6bd4|\u9002\u5408|\u64c5\u957f|\u6bd4\u8d77))\u5410\u69fd(?!.*(\u827a\u4eba|\u5f79|\u5927\u4f1a|\u62c5\u5f53))|(?<!(\u5e74\u7ec8|\u5b63\u5ea6|\u5e93\u5b58|\u8d44\u4ea7|\u7269\u8d44|\u8d22\u52a1|\u6536\u83b7|\u6218\u5229))\u76d8\u70b9|\u62cd\u6444\u82b1\u7d6e|\u5236\u4f5c\u82b1\u7d6e|\u5e55\u540e\u82b1\u7d6e|\u672a\u64ad\u82b1\u7d6e|\u72ec\u5bb6\u82b1\u7d6e|\u82b1\u7d6e\u7279\u8f91|\u5148\u5bfc\u9884\u544a|\u7ec8\u6781\u9884\u544a|\u6b63\u5f0f\u9884\u544a|\u5b98\u65b9\u9884\u544a|\u5f69\u86cb\u7247\u6bb5|\u5220\u51cf\u7247\u6bb5|\u672a\u64ad\u7247\u6bb5|\u756a\u5916\u5f69\u86cb|\u7cbe\u5f69\u7247\u6bb5|\u7cbe\u5f69\u770b\u70b9|\u7cbe\u5f69\u96c6\u9526|\u770b\u70b9\u89e3\u6790|\u770b\u70b9\u9884\u544a|NG\u955c\u5934|NG\u82b1\u7d6e|\u756a\u5916\u7bc7|\u756a\u5916\u7279\u8f91|\u5236\u4f5c\u7279\u8f91|\u62cd\u6444\u7279\u8f91|\u5e55\u540e\u7279\u8f91|\u5bfc\u6f14\u7279\u8f91|\u6f14\u5458\u7279\u8f91|\u7247\u5c3e\u66f2|(?<!(\u751f\u547d|\u751f\u6d3b|\u60c5\u611f|\u7231\u60c5|\u4e00\u6bb5|\u5c0f|\u610f\u5916))\u63d2\u66f2|\u9ad8\u5149\u56de\u987e|\u80cc\u666f\u97f3\u4e50|OST|\u97f3\u4e50MV|\u6b4c\u66f2MV|\u524d\u5b63\u56de\u987e|\u5267\u60c5\u56de\u987e|\u5f80\u671f\u56de\u987e|\u5185\u5bb9\u603b\u7ed3|\u5267\u60c5\u76d8\u70b9|\u7cbe\u9009\u5408\u96c6|\u526a\u8f91\u5408\u96c6|\u6df7\u526a\u89c6\u9891|\u72ec\u5bb6\u4e13\u8bbf|\u6f14\u5458\u8bbf\u8c08|\u5bfc\u6f14\u8bbf\u8c08|\u4e3b\u521b\u8bbf\u8c08|\u5a92\u4f53\u91c7\u8bbf|\u53d1\u5e03\u4f1a\u91c7\u8bbf|\u966a\u770b(\u8bb0)?|\u8bd5\u770b\u7248|\u77ed\u5267|\u7cbe\u7f16|(?<!(Love|Disney|One|C|Note|S\\d+|\\+|&|\\s))Plus|\u72ec\u5bb6\u7248|(?<!(\u5bfc\u6f14|\u52a0\u957f|\u5468\u5e74))\u7279\u522b\u7248(?!(\u56fe|\u753b))|\u77ed\u7247|(?<!(\u65b0\u95fb|\u7d27\u6025|\u4e34\u65f6|\u53ec\u5f00|\u7834\u574f|\u5927\u95f9|\u6f84\u6e05|\u9053\u6b49|\u65b0\u54c1|\u4ea7\u54c1|\u4e8b\u6545))\u53d1\u5e03\u4f1a|\u89e3\u5fe7\u5c40|\u8d70\u5fc3\u5c40|\u706b\u9505\u5c40|\u5dc5\u5cf0\u65f6\u523b|\u575e\u91cc\u90fd\u77e5\u9053|\u798f\u6301\u76ee\u6807\u575e\u6c11|\u798f\u5229(?!(\u9662|\u4f1a|\u4e3b\u4e49|\u8bfe))\u7bc7|(\u798f\u5229|\u52a0\u66f4|\u756a\u5916|\u5f69\u86cb|\u884d\u751f|\u7279\u522b|\u6536\u5b98|\u6e38\u620f|\u6574\u86ca|\u65e5\u5e38)\u7bc7|\u72ec\u5bb6(?!(\u8bb0\u5fc6|\u8bd5\u7231|\u62a5\u9053|\u79d8\u65b9|\u5360\u6709|\u5ba0\u7231|\u6069\u5ba0))|.{2,}(?<!(\u5e02|\u5206|\u8b66|\u603b|\u7701|\u536b|\u836f|\u653f|\u76d1|\u7ed3|\u5927|\u5f00|\u7834|\u5e03|\u50f5|\u56f0|\u9a97|\u8d4c|\u80dc|\u8d25|\u5b9a|\u4e71|\u5371|\u8ff7|\u8c1c|\u5165|\u6405|\u8bbe|\u4e2d|\u6b8b|\u5e73|\u548c|\u7ec8|\u53d8|\u5bf9|\u5b89|\u505a|\u4e66|\u753b|\u5bdf|\u52a1|\u6848|\u901a|\u4fe1|\u80b2|\u5546|\u8c61|\u6e90|\u4e1a|\u51b0|\u90ae))\u5c40(?!(\u957f|\u5ea7|\u52bf|\u9762|\u90e8|\u5185|\u5916|\u4e2d|\u9650|\u4fc3|\u6c14))|(?<!(\u91cd\u75c7|\u9694\u79bb|\u5b9e\u9a8c|\u5fc3\u7406|\u5ba1\u8baf|\u5355\u5411|\u672f\u540e))\u89c2\u5bdf\u5ba4|\u4e0a\u73ed\u90a3\u70b9\u4e8b\u513f|\u5468top|\u8d5b\u6bb5|VLOG|(?<!(\u5927\u6848|\u8981\u6848|\u5211\u4fa6|\u4fa6\u67e5|\u7834\u6848|\u6863\u6848|\u98ce\u4e91|\u5386\u53f2|\u6218\u4e89|\u63a2\u6848|\u81ea\u7136|\u4eba\u6587|\u79d1\u5b66|\u533b\u5b66|\u5730\u7406|\u5b87\u5b99|\u8d5b\u4e8b|\u4e16\u754c\u676f|\u5965\u8fd0))\u5168\u7eaa\u5f55|\u5f00\u64ad|\u5148\u5bfc|\u603b\u5ba3|\u5c55\u6f14|\u96c6\u9526|\u65c5\u884c\u65e5\u8bb0|\u7cbe\u5f69\u5206\u4eab|\u5267\u60c5\u63ed\u79d8(?!(\u8005|\u4eba))|(?:^|\u3011\\s*|\\]\\s*)(?:[SC]|SP|OP|ED|PV)\\d+(?:[\\s:\uff1a\\.\\-]|$)" + ")(.*?)$", "i");
+} catch (e) {
+  EPISODE_TITLE_FILTER = /预告|花絮|特辑|番外|访谈|幕后|先导|彩蛋|片花|集锦|回顾|解说|纯享|抢先|速看|直拍|未播|删减|精彩片段|PV|CM/i;
+}
+function filterEpisodesByTitle(episodes) {
+  return episodes.filter(function (episode) { return !EPISODE_TITLE_FILTER.test(episode.episodeTitle ?? episode.title ?? ""); });
+}
+
+function extractEpisodeNumberFromTitle(episodeTitle, ordinalOnly) {
+  if (!episodeTitle) return null;
+  var chineseMatch = episodeTitle.match(/第(\d+)[集话回]/);
+  if (chineseMatch) return parseInt(chineseMatch[1], 10);
+  var epMatch = episodeTitle.match(/[Ee][Pp]?(\d+)/);
+  if (epMatch) return parseInt(epMatch[1], 10);
+  var numberMatch = episodeTitle.match(/(?:^|\s)(\d+)(?:\s|$)/);
+  if (numberMatch) return parseInt(numberMatch[1], 10);
+  return null;
+}
+
+function filterSameEpisodeTitle(filteredTmpEpisodes) {
+  var deduped = filteredTmpEpisodes.filter(function (episode, index, episodes) {
+    return !episodes.slice(0, index).some(function (prev) { return prev.episodeTitle === episode.episodeTitle; });
+  });
+  var selectedByNumber = new Map();
+  for (var i = 0; i < deduped.length; i++) {
+    var num = extractEpisodeNumberFromTitle(deduped[i].episodeTitle);
+    if (num === null) continue;
+    if (!selectedByNumber.has(num)) selectedByNumber.set(num, deduped[i]);
+  }
+  return deduped.filter(function (ep) {
+    var num = extractEpisodeNumberFromTitle(ep.episodeTitle);
+    if (num === null) return true;
+    return selectedByNumber.get(num) === ep;
+  });
+}
+
+function findEpisodeByNumber(filteredEpisodes, episode, targetEpisode) {
+  if (!filteredEpisodes || filteredEpisodes.length === 0) return null;
+  var i, ep, extractedNumber;
+  for (i = 0; i < filteredEpisodes.length; i++) {
+    ep = filteredEpisodes[i];
+    extractedNumber = extractEpisodeNumberFromTitle(ep.episodeTitle);
+    if (episode === targetEpisode && extractedNumber === targetEpisode) return ep;
+  }
+  var hasExplicitEpisodeNumbers = filteredEpisodes.some(function (e) { return extractEpisodeNumberFromTitle(e.episodeTitle) !== null; });
+  var canUsePositionalFallback = episode !== targetEpisode || !hasExplicitEpisodeNumbers;
+  if (canUsePositionalFallback) {
+    if (targetEpisode > 0 && filteredEpisodes.length >= targetEpisode) {
+      var fallbackEp = filteredEpisodes[targetEpisode - 1];
+      if (fallbackEp) return fallbackEp;
+    }
+    for (i = 0; i < filteredEpisodes.length; i++) {
+      ep = filteredEpisodes[i];
+      if (ep.episodeNumber && parseInt(ep.episodeNumber, 10) === targetEpisode) return ep;
+    }
+  }
+  return null;
+}
+
+function isMovieMatchCandidate(anime) {
+  var type = (anime && anime.type ? anime.type : "") + " " + (anime && anime.typeDescription ? anime.typeDescription : "");
+  return /(电影|剧场版|movie|film)/i.test(type);
+}
+
+function getMatchEpisodeCount(anime, episodes) {
+  if (isMovieMatchCandidate(anime)) return 1;
+  var filtered = Array.isArray(episodes) ? filterSameEpisodeTitle(filterEpisodesByTitle(episodes)) : [];
+  var declaredCount = Number(anime && anime.episodeCount) || 0;
+  return Math.max(filtered.length, declaredCount);
+}
+
+function isSingleEpisodeMatchCandidate(anime, episodes) {
+  return getMatchEpisodeCount(anime, episodes) <= 1;
+}
+
+function withEpisodeNumbers(episodes) {
+  return (episodes || []).map(function (ep, i) {
+    var copy = {};
+    for (var k in ep) copy[k] = ep[k];
+    if (copy.episodeNumber == null) copy.episodeNumber = String(i + 1);
+    return copy;
+  });
+}
+
+function matchAniAndEpCore(season, episode, year, animes, title) {
+  var bestRes = { anime: null, episode: null, score: -9999 };
+  var normalizedTitle = normalizeTitleForMatch(title);
+  var hasMultiEpisodeCandidate = !!(season && episode && animes.some(function (candidate) {
+    return getMatchEpisodeCount(candidate, candidate.episodes || []) > 1;
+  }));
+
+  for (var ai = 0; ai < animes.length; ai++) {
+    var anime = animes[ai];
+    var episodes = withEpisodeNumbers(anime.episodes || []);
+    var isMatch = false;
+
+    var candidateTitles = [anime.animeTitle];
+    if (anime.aliases && Array.isArray(anime.aliases)) candidateTitles = candidateTitles.concat(anime.aliases);
+
+    for (var ci = 0; ci < candidateTitles.length; ci++) {
+      var candTitle = candidateTitles[ci];
+      if (!candTitle) continue;
+      if (season && episode) {
+        if (normalizeTitleForMatch(candTitle).includes(normalizedTitle)) {
+          if (!matchYear(anime, year)) continue;
+          var tempAnime = {};
+          for (var kk in anime) tempAnime[kk] = anime[kk];
+          tempAnime.animeTitle = candTitle;
+          if (matchSeason(tempAnime, title, season)) { isMatch = true; break; }
+        }
+      } else {
+        var cleanCand = candTitle.split("(")[0].trim();
+        if (normalizeTitleForMatch(cleanCand) === normalizedTitle) {
+          if (!matchYear(anime, year)) continue;
+          isMatch = true;
+          break;
+        }
+      }
+    }
+    if (!isMatch) continue;
+    if (!episodes.length) continue;
+
+    if (hasMultiEpisodeCandidate && isSingleEpisodeMatchCandidate(anime, episodes)) continue;
+
+    var matchedEpisode = null;
+    if (season && episode) {
+      var filtered = filterSameEpisodeTitle(filterEpisodesByTitle(episodes));
+      matchedEpisode = findEpisodeByNumber(filtered, episode, episode);
+    } else {
+      matchedEpisode = episodes[0];
+    }
+    if (!matchedEpisode) continue;
+
+    var currentScore = 1;
+    var single = !!(season && episode && isSingleEpisodeMatchCandidate(anime, episodes));
+    if (single) currentScore -= 100;
+    else if (season && episode) currentScore += 100;
+
+    if (currentScore > bestRes.score) {
+      bestRes = { anime: anime, episode: matchedEpisode, score: currentScore };
+    }
+    if (!single) break;
+  }
+
+  if (!bestRes.episode) return null;
+  return bestRes;
+}
+
+function cleanSeriesFileTitle(title, year) {
+  var withoutSeparator = title.replace(/\s+-\s*$/, "").trim();
+  var yearSuffix = withoutSeparator.match(/(?:\((19\d{2}|20\d{2})\)|（(19\d{2}|20\d{2})）)$/);
+  if (!yearSuffix || Number(yearSuffix[1] || yearSuffix[2]) !== year) return withoutSeparator || title;
+  var base = withoutSeparator.slice(0, yearSuffix.index).trim();
+  if (/[（(](?:19|20)\d{2}[)）]/.test(base)) return withoutSeparator || title;
+  return base || title;
+}
+
+function extractTitleSeasonEpisode(cleanFileName) {
+  var regex = /^(.+?)[.\s]+S(\d+)E(\d+)/i;
+  var match = cleanFileName.match(regex);
+  var title, season, episode, year;
+  if (match) {
+    title = match[1].trim();
+    season = parseInt(match[2], 10);
+    episode = parseInt(match[3], 10);
+    var yearMatch = cleanFileName.match(/(?:\.|\(|（)((?:19|20)\d{2})(?:\)|）|\.|$)/);
+    if (yearMatch) year = parseInt(yearMatch[1], 10);
+    var chineseStart = title.match(/^[一-龥·]+[^.\r\n]*/);
+    if (chineseStart) {
+      title = chineseStart[0];
+    } else if (/^[A-Za-z0-9]/.test(title)) {
+      var engMatch = title.match(/^([A-Za-z0-9.&\s]+?)(?=\.\d{4}|$)/);
+      if (engMatch) title = engMatch[1].trim().replace(/[._]/g, " ");
+    } else {
+      var beforeYear = title.split(/\.(?:19|20)\d{2}|2160p|1080p|720p|H265|iPhone/)[0];
+      var chineseInMixed = beforeYear.match(/^[一-龥·]+/);
+      title = chineseInMixed ? chineseInMixed[0] : beforeYear.trim();
+    }
+    title = title.replace(/\.\d{4}$/i, "").trim();
+  } else {
+    var titleRegex = /^([^.\s]+(?:[.\s][^.\s]+)*?)(?:[.\s](?:\d{4}|(?:19|20)\d{2}|\d{3,4}p|S\d+|E\d+|WEB|BluRay|Blu-ray|HDTV|DVDRip|BDRip|x264|x265|H\.?264|H\.?265|AAC|AC3|DDP|TrueHD|DTS|10bit|HDR|60FPS))/i;
+    var titleMatch = cleanFileName.match(titleRegex);
+    title = titleMatch ? titleMatch[1].replace(/[._]/g, " ").trim() : cleanFileName;
+    season = null;
+    episode = null;
+    var yearMatch2 = cleanFileName.match(/(?:\.|\(|（)((?:19|20)\d{2})(?:\)|）|\.|$)/);
+    if (yearMatch2) year = parseInt(yearMatch2[1], 10);
+  }
+  if (match) {
+    title = cleanSeriesFileTitle(title, year);
+  }
+  // 剧名杂音清理（上游 TITLE_NOISE_FILTER 默认值）
+  title = title.replace(/[（(\[［](?:臻彩|真彩|高清|标清|超清|国配|中配|日配|粤语|原声|台配|无修|未删减|完整版|日语版|国语版|英语版|中字|字幕|助听|原版)[\])）］]/g, "").trim();
+  return { title: title, season: season, episode: episode, year: year };
+}
+
+function parseFileName(fileName) {
+  if (!fileName || typeof fileName !== "string") return { cleanFileName: "", preferredPlatform: "" };
+  var atIndex = fileName.indexOf("@");
+  if (atIndex === -1) return { cleanFileName: fileName.trim(), preferredPlatform: "" };
+  var beforeAt = fileName.substring(0, atIndex).trim();
+  var afterAt = fileName.substring(atIndex + 1).trim();
+  var seMatch = afterAt.match(/^([\w&＆]+)\s+(S\d+E\d+)$/);
+  if (seMatch) return { cleanFileName: beforeAt + " " + seMatch[2], preferredPlatform: seMatch[1] };
+  var beforeMatch = beforeAt.match(/^(.+?)\s+(S\d+E\d+)$/);
+  if (beforeMatch) return { cleanFileName: beforeMatch[1] + " " + beforeMatch[2], preferredPlatform: afterAt };
+  return { cleanFileName: beforeAt, preferredPlatform: afterAt };
+}
 
 /* ============================================================
 * 宿主层：Loon $httpClient 网络注入 + 请求拦截 + 源路由
@@ -935,7 +1232,7 @@ var enabled = argOn(args.Enable, true);
 var markerOn = argOn(args.Marker, true);
 var base = String(args.ApiBase || "https://danmu.joll.cc.cd/654321").replace(/\/+$/, "");
 var url = ($request && $request.url) || "";
-console.log("[本地弹幕] 构建 1204-6 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
+console.log("[本地弹幕] 构建 1204-7 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -982,49 +1279,6 @@ return j.animes;
 }
 return null;
 }).catch(function () { return null;});
-}
-
-function cnNum(t) {
-if (!t) return null;
-if (/^\d+$/.test(t)) return parseInt(t, 10);
-var map = { "\u4e00": 1, "\u4e8c": 2, "\u4e09": 3, "\u56db": 4, "\u4e94": 5, "\u516d": 6, "\u4e03": 7, "\u516b": 8, "\u4e5d": 9 };
-if (t === "\u5341") return 10;
-if (t.charAt(0) === "\u5341" && map[t.charAt(1)]) return 10 + map[t.charAt(1)];
-if (map[t.charAt(0)] && t.charAt(1) === "\u5341") return map[t.charAt(0)] * 10;
-return map[t] || null;
-}
-function seasonOfTitle(t) {
-var m = String(t || "").match(/\u7b2c\s*([0-9\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341]+)\s*\u5b63/);
-if (m) return cnNum(m[1]) || 1;
-return 1;
-}
-function parseSE(raw) {
-var m = String(raw || "").match(/[Ss](\d{1,2})\s*[Ee](\d{1,3})/);
-if (m) return { season: parseInt(m[1], 10), episode: parseInt(m[2], 10) };
-return null;
-}
-function pickBiliMatch(animes, rawName) {
-if (!animes || !animes.length) return null;
-var se = parseSE(rawName);
-var wantDub = /\u65e5\u8bed|\u65e5\u914d/.test(rawName || "");
-var scored = animes.map(function (a, i) {
-var season = seasonOfTitle(a.animeTitle);
-var dub = /\u65e5\u8bed\u7248|\u65e5\u914d\u7248/.test(a.animeTitle || "");
-var score = i;
-if (se) score += (season === se.season ? 0 : 1000);
-if (dub && !wantDub) score += 100;
-return { a: a, score: score, season: season };
-}).sort(function (x, y) { return x.score - y.score; });
-var best = scored[0];
-if (se && best.season !== se.season) return null;
-var eps = best.a.episodes || [];
-if (!eps.length) return null;
-var idx = 0;
-if (se && se.episode >= 1) {
-if (se.episode > eps.length) return null;
-idx = se.episode - 1;
-}
-return { anime: best.a, episode: eps[idx], index: idx };
 }
 
 function doSearch(keyword) {
@@ -1085,14 +1339,23 @@ return;
 if (mMatch) {
 var body = {};
 try { body = JSON.parse($request.body || "{}");} catch (e) { body = {};}
-var title = cleanTitle(body.fileName || body.animeTitle || "");
+var rawName = body.fileName || body.animeTitle || "";
+var pf = parseFileName(rawName);
+if (pf.preferredPlatform && !/bilibili/i.test(pf.preferredPlatform)) { passThrough(); return;}
+var parsed = extractTitleSeasonEpisode(pf.cleanFileName);
+var title = parsed.title;
 if (!title) { passThrough(); return;}
 biliSearch(title).then(function (animes) {
-var picked = pickBiliMatch(animes, body.fileName || body.animeTitle || "");
-var hit = picked? picked.anime: null;
-if (hit) {
-var ep = picked.episode;
-console.log("[本地弹幕] 本地匹配: " + hit.animeTitle + " 第" + (picked.index + 1) + "集");
+var cleanAnimes = (animes || []).map(function (a) {
+var c = {};
+for (var k in a) c[k] = a[k];
+c.animeTitle = String(a.animeTitle || "").replace("\u3010\u672c\u5730\u3011", "");
+return c;
+});
+var res = matchAniAndEpCore(parsed.season, parsed.episode, parsed.year, cleanAnimes, title);
+if (res) {
+var hit = res.anime, ep = res.episode;
+console.log("[本地弹幕] 本地匹配(danmu_api逻辑): " + hit.animeTitle + " -> " + ep.episodeTitle);
 doneJSON({
 errorCode: 0, success: true, errorMessage: "", isMatched: true,
 matches: [{
@@ -1103,19 +1366,8 @@ type: hit.type, typeDescription: hit.typeDescription, shift: 0
 });
 return;
 }
-relaySearch(title).then(function (animes2) {
-if (animes2 && animes2.length && animes2[0].episodes && animes2[0].episodes.length) {
-var a0 = animes2[0], e0 = a0.episodes[0];
-doneJSON({
-errorCode: 0, success: true, errorMessage: "", isMatched: true,
-matches: [{
-episodeId: e0.episodeId, animeId: a0.animeId,
-animeTitle: a0.animeTitle.replace("\u3010\u672c\u5730\u3011", ""), episodeTitle: e0.episodeTitle,
-type: a0.type, typeDescription: a0.typeDescription, shift: 0
-}]
-});
-} else passThrough();
-});
+console.log("[本地弹幕] 本地核心匹配未命中，放行回源");
+passThrough();
 });
 return;
 }
