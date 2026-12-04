@@ -1,8 +1,8 @@
 /*
-* 构建 1204-7（2026-12-04）
+* 构建 1204-8（2026-12-04）
 * 弹幕本地优先 · B 站源本地移植 + danmu_api v1.22.1 自动匹配核心逻辑移植
-* 自动匹配与 danmu_api 同一套规则（标题/年份/季号校验、集标题过滤、
-* 按集标题集号选集、多集优先），命中不了自动放行回原服务由其完整管线处理。
+* 拦截 search/match/comment/bangumi：搜索与详情走本地 B 站数据，
+* 自动匹配与 danmu_api 同一套规则，未命中自动放行回原服务。
 */
 
 /**
@@ -1185,6 +1185,20 @@ $persistentStore.write(JSON.stringify(map), IDMAP_KEY);
 return next;
 }
 
+var ANIMES_KEY = "danmu_bili_animes_v1";
+function loadAnimeRegistry() {
+try { return JSON.parse($persistentStore.read(ANIMES_KEY) || "{}");} catch (e) { return {};}
+}
+function saveAnimeRegistry(animes) {
+var reg = loadAnimeRegistry();
+animes.forEach(function (a) {
+reg[String(a.animeId)] = { animeTitle: a.animeTitle, type: a.type, typeDescription: a.typeDescription, episodes: a.episodes, t: Date.now()};
+});
+var keys = Object.keys(reg).sort(function (x, y) { return (reg[x].t || 0) - (reg[y].t || 0);});
+while (keys.length > 20) { delete reg[keys.shift()];}
+$persistentStore.write(JSON.stringify(reg), ANIMES_KEY);
+}
+
 var RELAY = "https://api.danmaku.weeblify.app/ddp/v1?path=";
 function fetchRelay(relayPath, timeoutSec) {
 return new Promise(function (resolve, reject) {
@@ -1232,7 +1246,7 @@ var enabled = argOn(args.Enable, true);
 var markerOn = argOn(args.Marker, true);
 var base = String(args.ApiBase || "https://danmu.joll.cc.cd/654321").replace(/\/+$/, "");
 var url = ($request && $request.url) || "";
-console.log("[本地弹幕] 构建 1204-7 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
+console.log("[本地弹幕] 构建 1204-8 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -1252,7 +1266,7 @@ if (!results ||!results.length) return null;
 var map = loadIdMap();
 var animes = results.slice(0, 10).map(function (a, idx) {
 return {
-animeId: 900000 + idx,
+animeId: (function () { var n = parseInt(String(a.animeId || "").replace(/\D/g, ""), 10); return n || (900000 + idx); })(),
 animeTitle: (markerOn ? "\u3010\u672c\u5730\u3011" : "") + a.animeTitle,
 type: a.type || "tvseries",
 typeDescription: a.type || "tvseries",
@@ -1261,6 +1275,7 @@ return { episodeId: mintEpisodeId(map, ep.episodeId), episodeTitle: ep.episodeTi
 })
 };
 });
+saveAnimeRegistry(animes);
 return animes;
 }).catch(function (e) {
 console.log("[本地弹幕] B站搜索失败: " + (e && e.message? e.message: e));
@@ -1296,6 +1311,7 @@ var mSearch = rest.match(/^\/api\/v2\/search\/episodes\?(.+)$/);
   var mSearchAnime = rest.match(/^\/api\/v2\/search\/anime\?(.+)$/);
 var mComment = rest.match(/^\/api\/v2\/comment\/(\d+)/);
 var mMatch = rest.match(/^\/api\/v2\/match/);
+var mBangumi = rest.match(/^\/api\/v2\/bangumi\/(\d+)/);
 
 if (mSearch || mSearchAnime) {
 var qs = (mSearch || mSearchAnime)[1];
@@ -1333,6 +1349,28 @@ if (j && j.success && j.comments) {
 doneJSON({ errorCode: 0, success: true, errorMessage: "", count: j.count || j.comments.length, comments: j.comments});
 } else passThrough();
 }).catch(function () { passThrough();});
+return;
+}
+
+if (mBangumi) {
+var reg = loadAnimeRegistry();
+var entry = reg[mBangumi[1]];
+if (entry && entry.episodes && entry.episodes.length) {
+var aid = parseInt(mBangumi[1], 10);
+console.log("[本地弹幕] 本地 bangumi: " + entry.animeTitle + " 共" + entry.episodes.length + "集");
+doneJSON({
+errorCode: 0, success: true, errorMessage: "",
+bangumi: {
+animeId: aid, bangumiId: mBangumi[1], animeTitle: entry.animeTitle,
+imageUrl: "", isOnAir: true, airDay: 1, isFavorited: false, rating: 0,
+type: entry.type, typeDescription: entry.typeDescription,
+seasons: [{ id: "season-" + aid, airDate: "", name: "Season 1", episodeCount: entry.episodes.length }],
+episodes: entry.episodes.map(function (ep, i) {
+return { seasonId: "season-" + aid, episodeId: ep.episodeId, episodeTitle: ep.episodeTitle, episodeNumber: String(i + 1), airDate: "", url: "" };
+})
+}
+});
+} else passThrough();
 return;
 }
 
