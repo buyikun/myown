@@ -1,8 +1,9 @@
 /*
-* 构建 1204-13（2026-12-04）
+* 构建 1204-14（2026-12-04）
 * 弹幕本地优先 · B 站 + 腾讯视频源本地移植 + danmu_api v1.22.1 自动匹配核心逻辑移植
 * 返回形态逐字段与原项目 danmu_api 对齐；本地标题格式：标题(年份)【类型】from 本地。
 * 搜索合并本地与所填弹幕服务的结果（本地在前，可在插件参数里关闭）；未命中放行回原服务。
+* 1204-14：腾讯条目的 animeId 改发数字 ID（播放器按数字解析，字符串 ID 会整表丢弃）。
 */
 
 /**
@@ -1280,6 +1281,22 @@ $persistentStore.write(JSON.stringify(map), IDMAP_KEY);
 return next;
 }
 
+var ANIME_IDMAP_KEY = "danmu_anime_idmap_v1";
+function loadAnimeIdMap() {
+try { return JSON.parse($persistentStore.read(ANIME_IDMAP_KEY) || "{}");} catch (e) { return {};}
+}
+function mintAnimeId(map, srcId) {
+if (map[srcId]) return map[srcId];
+var max = 800000000;
+Object.keys(map).forEach(function (k) { var n = map[k]; if (n > max) max = n;});
+var id = max + 1;
+map[srcId] = id;
+var ks = Object.keys(map);
+while (ks.length > 500) { delete map[ks.shift()]; }
+$persistentStore.write(JSON.stringify(map), ANIME_IDMAP_KEY);
+return id;
+}
+
 var ANIMES_KEY = "danmu_bili_animes_v1";
 function loadAnimeRegistry() {
 try { return JSON.parse($persistentStore.read(ANIMES_KEY) || "{}");} catch (e) { return {};}
@@ -1343,7 +1360,7 @@ var mergeOn = argOn(args.MergeServer, true);
 var tencentOn = argOn(args.Tencent, true);
 var base = String(args.ApiBase || "https://danmu.joll.cc.cd/654321").replace(/\/+$/, "");
 var url = ($request && $request.url) || "";
-console.log("[本地弹幕] 构建 1204-13 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
+console.log("[本地弹幕] 构建 1204-14 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -1374,6 +1391,7 @@ function biliSearch(keyword) {
 return bili.search(keyword).then(function (results) {
 if (!results ||!results.length) return null;
 var map = loadIdMap();
+console.log("[本地弹幕] B站结果: " + results.map(function (x) { return x.animeTitle; }).join(" / "));
 var animes = results.slice(0, 10).map(function (a, idx) {
 return {
 __local: 1,
@@ -1402,12 +1420,14 @@ function tencentSearch(keyword) {
 return tencent.search(keyword).then(function (results) {
 if (!results ||!results.length) return null;
 var map = loadIdMap();
+var amap = loadAnimeIdMap();
+console.log("[本地弹幕] 腾讯结果: " + results.map(function (x) { return x.animeTitle; }).join(" / "));
 var animes = results.slice(0, 10).map(function (a) {
 var normType = String(a.type || "tvseries").replace(/^[23]D/, "");
 return {
 __local: 1,
 source: "tencent",
-animeId: a.animeId,
+animeId: mintAnimeId(amap, a.animeId),
 cleanTitle: a.animeTitle,
 animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (normType || "\u52a8\u6f2b") + "\u3011from " + (markerOn ? "\u672c\u5730" : "tencent"),
 type: normType || "tvseries",
