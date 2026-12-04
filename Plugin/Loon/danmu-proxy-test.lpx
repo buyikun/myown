@@ -1,0 +1,25 @@
+#!name = 弹幕 PROXY 点选测试
+#!desc = （构建 1204-16）拦截发往你弹幕服务地址的请求，优先用手机本地网络从 B 站、腾讯视频、优酷直取弹幕（自动匹配与 danmu_api 同一套逻辑），搜索合并本地与服务器结果，任何失败自动放行回原服务。需要 MitM 证书；换用自己的弹幕服务地址时，把对应域名补进本插件的 MitM 名单即可。
+#!author = buyikun
+#!homepage = https://github.com/buyikun/myown
+#!icon = https://raw.githubusercontent.com/buyikun/myown/main/icon/Danmu.png
+#!date = 2026-12-04
+
+[Argument]
+Enable = switch,true,tag=启用本地弹幕,desc=关闭后所有请求照常发往弹幕服务地址
+ApiBase = input,"https://danmu.joll.cc.cd/654321",tag=弹幕服务地址,desc=播放器里填的那个 dandanplay 协议地址，插件只拦截它
+Marker = switch,true,tag=本地标记,desc=本地结果标题后缀显示「from 本地」以便和服务器结果区分；关闭则显示「from bilibili」
+MergeServer = switch,true,tag=合并服务器结果,desc=搜索时把弹幕服务地址的结果一起显示（本地在前）；关闭只显示本地结果，更快
+BiliMode = select,"直连","代理","关闭",tag=B站弹幕,desc=本源取弹幕方式：直连走手机网络；代理走下方策略组；关闭则该源不参与
+TencentMode = select,"直连","代理","关闭",tag=腾讯视频,desc=本源取弹幕方式：直连走手机网络；代理走下方策略组；关闭则该源不参与
+YoukuMode = select,"直连","代理","关闭",tag=优酷视频,desc=本源取弹幕方式：直连走手机网络；代理走下方策略组；关闭则该源不参与
+ProxyPolicy = input,"PROXY",tag=代理策略名,desc=设为代理的源走此 Loon 策略组；留空回落直连
+
+[Rule]
+DOMAIN,danmu-proxy-test.invalid,PROXY
+
+[Script]
+http-request ^https?:\/\/.+?\/api\/v2\/(search\/(episodes|anime)|match|comment\/.+|bangumi\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu-proxy-test.js,requires-body=true,timeout=60,argument=[{Enable},{ApiBase},{Marker},{MergeServer},{BiliMode},{TencentMode},{YoukuMode},{ProxyPolicy}],tag=弹幕PROXY测试
+
+[Mitm]
+hostname = danmu.joll.cc.cd, vercel.buyikun.dpdns.org
