@@ -13,4 +13,4 @@ Marker = switch,true,tag=本地标记,desc=本地搜索结果的标题前加，�
 http-request ^https?:\/\/.+?\/api\/v2\/(search\/episodes|match|comment\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,requires-body=true,timeout=30,argument=[{Enable},{ApiBase},{Marker}],tag=弹幕本地优先
 
 [Mitm]
-hostname = danmu.joll.cc.cd
+hostname = danmu.joll.cc.cd, vercel.buyikun.dpdns.org
