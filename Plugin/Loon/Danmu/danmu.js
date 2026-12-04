@@ -43,16 +43,26 @@ pass();
 }
 
 function fetchRelay(path, ok) {
+let tries = 0;
+const attempt = function () {
+tries++;
 $httpClient.get({
 url: RELAY + path,
-headers: { "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15"},
-timeout: 20
+headers: { "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15" },
+timeout: 25,
+policy: "DIRECT"
 }, function (err, resp, data) {
-if (err ||!resp || resp.status!== 200 ||!data) {
+if (err || !resp || resp.status !== 200 || !data) {
+if (tries < 2) {
+console.log("[本地弹幕] 通道第 " + tries + " 次失败，重试");
+return attempt();
+}
 return fail("通道请求失败 " + (err || (resp && resp.status)));
 }
-try { ok(JSON.parse(data));} catch (e) { fail("通道返回解析失败");}
+try { ok(JSON.parse(data)); } catch (e) { fail("通道返回解析失败"); }
 });
+};
+attempt();
 }
 
 function cleanTitle(name) {
