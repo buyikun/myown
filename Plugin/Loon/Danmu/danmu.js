@@ -1,5 +1,5 @@
 /*
-* 构建 1204-8（2026-12-04）
+* 构建 1204-9（2026-12-04）
 * 弹幕本地优先 · B 站源本地移植 + danmu_api v1.22.1 自动匹配核心逻辑移植
 * 拦截 search/match/comment/bangumi：搜索与详情走本地 B 站数据，
 * 自动匹配与 danmu_api 同一套规则，未命中自动放行回原服务。
@@ -1246,7 +1246,7 @@ var enabled = argOn(args.Enable, true);
 var markerOn = argOn(args.Marker, true);
 var base = String(args.ApiBase || "https://danmu.joll.cc.cd/654321").replace(/\/+$/, "");
 var url = ($request && $request.url) || "";
-console.log("[本地弹幕] 构建 1204-8 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
+console.log("[本地弹幕] 构建 1204-9 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -1255,9 +1255,20 @@ return;
 var rest = url.slice(base.length);
 var bili = createBilibiliSource(biliNet, { limit: 8000});
 
-function emitSearch(animes, sourceName) {
+function emitSearch(animes, sourceName, light) {
 console.log("[本地弹幕] 本地搜索(" + sourceName + ")命中 " + animes.length + " 条");
-doneJSON({ errorCode: 0, success: true, errorMessage: "", hasMore: false, animes: animes});
+var out = animes;
+if (light) {
+out = animes.map(function (a) {
+return {
+animeId: a.animeId, bangumiId: String(a.animeId), animeTitle: a.animeTitle,
+aliases: [], type: a.type, typeDescription: a.typeDescription,
+imageUrl: "", startDate: "", episodeCount: (a.episodes || []).length,
+rating: 0, isFavorited: false, source: "bilibili"
+};
+});
+}
+doneJSON({ errorCode: 0, success: true, errorMessage: "", hasMore: false, animes: out});
 }
 
 function biliSearch(keyword) {
@@ -1296,9 +1307,9 @@ return null;
 }).catch(function () { return null;});
 }
 
-function doSearch(keyword) {
+function doSearch(keyword, light) {
 biliSearch(keyword).then(function (animes) {
-if (animes) { emitSearch(animes, "bilibili"); return;}
+if (animes) { emitSearch(animes, "bilibili", light); return;}
 relaySearch(keyword).then(function (animes2) {
 if (animes2) { emitSearch(animes2, "弹弹play"); return;}
 console.log("[本地弹幕] 本地无结果，放行回源");
@@ -1320,8 +1331,9 @@ qs.split("&").forEach(function (kv) {
 var p = kv.split("=");
 if (p[0] === "anime" || p[0] === "keyword") kw = decodeURIComponent(p.slice(1).join("=") || "");
 });
+kw = kw.replace(/\u3010\u672c\u5730\u3011/g, "").trim();
 if (!kw) { passThrough(); return;}
-doSearch(kw);
+doSearch(kw, !!mSearchAnime);
 return;
 }
 
