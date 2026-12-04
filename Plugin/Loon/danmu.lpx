@@ -1,5 +1,5 @@
 #!name = 弹幕本地优先
-#!desc = （构建 1204-6）第一阶段打通版：拦截发往你弹幕服务地址的请求，先在手机本地网络取弹幕（测试阶段借道弹弹play 通道验证管线），任何失败自动放行回原服务，不会比原来更差。需要 MitM 证书；换用自己的弹幕服务地址时，把对应域名补进本插件的 MitM 名单即可。
+#!desc = （构建 1204-7）第一阶段打通版：拦截发往你弹幕服务地址的请求，先在手机本地网络取弹幕（测试阶段借道弹弹play 通道验证管线），任何失败自动放行回原服务，不会比原来更差。需要 MitM 证书；换用自己的弹幕服务地址时，把对应域名补进本插件的 MitM 名单即可。
 #!author = buyikun
 #!homepage = https://github.com/buyikun/myown
 #!date = 2026-12-04
@@ -10,7 +10,7 @@ ApiBase = input,"https://danmu.joll.cc.cd/654321",tag=弹幕服务地址,desc=�
 Marker = switch,true,tag=本地标记,desc=本地搜索结果的标题前加，仅测试阶段用于确认走了本地
 
 [Script]
-http-request ^https?:\/\/.+?\/api\/v2\/(search\/(episodes|anime)|match|comment\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,requires-body=true,timeout=60,argument=[{Enable},{ApiBase},{Marker}],tag=弹幕本地优先 1204-6
+http-request ^https?:\/\/.+?\/api\/v2\/(search\/(episodes|anime)|match|comment\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,requires-body=true,timeout=60,argument=[{Enable},{ApiBase},{Marker}],tag=弹幕本地优先 1204-7
 
 [Mitm]
 hostname = danmu.joll.cc.cd, vercel.buyikun.dpdns.org
