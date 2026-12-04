@@ -1,9 +1,8 @@
 /*
-* 构建 1204-14（2026-12-04）
+* 构建 1204-15（2026-12-04）
 * 弹幕本地优先 · B 站 + 腾讯视频源本地移植 + danmu_api v1.22.1 自动匹配核心逻辑移植
-* 返回形态逐字段与原项目 danmu_api 对齐；本地标题格式：标题(年份)【类型】from 本地。
+* 返回形态逐字段与原项目 danmu_api 对齐；本地标题格式：标题(年份)【类型】from 本地·来源。
 * 搜索合并本地与所填弹幕服务的结果（本地在前，可在插件参数里关闭）；未命中放行回原服务。
-* 1204-14：腾讯条目的 animeId 改发数字 ID（播放器按数字解析，字符串 ID 会整表丢弃）。
 */
 
 /**
@@ -1360,7 +1359,7 @@ var mergeOn = argOn(args.MergeServer, true);
 var tencentOn = argOn(args.Tencent, true);
 var base = String(args.ApiBase || "https://danmu.joll.cc.cd/654321").replace(/\/+$/, "");
 var url = ($request && $request.url) || "";
-console.log("[本地弹幕] 构建 1204-14 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
+console.log("[本地弹幕] 构建 1204-15 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled);
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -1398,7 +1397,7 @@ __local: 1,
 source: "bilibili",
 animeId: (function () { var n = parseInt(String(a.animeId || "").replace(/\D/g, ""), 10); return n || (900000 + idx); })(),
 cleanTitle: a.animeTitle,
-animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (a.type || "\u52a8\u6f2b") + "\u3011from " + (markerOn ? "\u672c\u5730" : "bilibili"),
+animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (a.type || "\u52a8\u6f2b") + "\u3011from " + (markerOn ? "\u672c\u5730\u00b7B\u7ad9" : "bilibili"),
 type: a.type || "tvseries",
 typeDescription: a.type || "tvseries",
 imageUrl: a.imageUrl || "",
@@ -1429,7 +1428,7 @@ __local: 1,
 source: "tencent",
 animeId: mintAnimeId(amap, a.animeId),
 cleanTitle: a.animeTitle,
-animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (normType || "\u52a8\u6f2b") + "\u3011from " + (markerOn ? "\u672c\u5730" : "tencent"),
+animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (normType || "\u52a8\u6f2b") + "\u3011from " + (markerOn ? "\u672c\u5730\u00b7\u817e\u8baf" : "tencent"),
 type: normType || "tvseries",
 typeDescription: normType || "tvseries",
 imageUrl: a.imageUrl || "",
