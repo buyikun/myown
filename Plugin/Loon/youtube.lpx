@@ -2,6 +2,7 @@
 #!desc = 自用版：去除 YouTube / YouTube Music 的视频、信息流、搜索与 Shorts 广告，可选屏蔽底栏按钮与字幕翻译。脚本自托管于 buyikun/myown 仓库，initplayback 不再依赖第三方 Worker。需要 MitM 证书，并开启 MitM over HTTP/2；QUIC 回退已由插件内规则处理。
 #!author = buyikun（基于 Maasea 脚本）
 #!homepage = https://github.com/buyikun/myown
+#!icon = https://raw.githubusercontent.com/buyikun/myown/main/icon/YouTube.png
 #!date = 2026-12-04
 
 [Argument]
