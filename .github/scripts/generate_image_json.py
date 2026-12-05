@@ -9,7 +9,7 @@ def generate_json():
         "icons": []
     }
 
-    for filename in os.listdir(image_folder):
+    for filename in sorted(os.listdir(image_folder)):
         if filename.endswith(".png"):
             image_path = os.path.join(image_folder, filename)
             raw_url = f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/main/{image_path}"
