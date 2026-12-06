@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1206-2（2026-12-05）
+* 弹幕本地优先 · 构建 1206-3（2026-12-05）
 * 拦截发往所填弹幕服务地址的 search/match/comment，优先从手机本地网络直取
 * 爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩 五源弹幕（移植自 danmu_api v1.22.1），未命中放行回源。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置，示例地址为弹弹play 官方地址。
@@ -4275,6 +4275,8 @@ function loadIdMap() {
 try { return JSON.parse($persistentStore.read(IDMAP_KEY) || "{}");} catch (e) { return {};}
 }
 function mintEpisodeId(map, biliEpisodeId) {
+var existing = Object.keys(map);
+for (var ei = 0; ei < existing.length; ei++) { if (map[existing[ei]] === biliEpisodeId) return parseInt(existing[ei], 10); }
 var keys = Object.keys(map);
 var next = 900000001;
 if (keys.length) {
@@ -4391,7 +4393,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1206-2 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1206-3 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -4606,8 +4608,8 @@ return null;
 });
 }
 
-function relaySearch(keyword) {
-var p = "/v2/search/episodes?anime=" + encodeURIComponent(keyword);
+function relaySearch(keyword, epParam) {
+var p = "/v2/search/episodes?anime=" + encodeURIComponent(keyword) + (epParam ? "&episode=" + encodeURIComponent(epParam) : "");
 return fetchRelay(encodeURIComponent(p), 8000).then(function (j) {
 if (j && j.success && j.animes && j.animes.length) {
 if (markerOn) {
@@ -4649,7 +4651,21 @@ resolve(body && body.animes && body.animes.length ? body.animes : null);
 });
 }
 
-function doSearch(keyword, light) {
+function filterEpisodesForParam(eps, epParam, anime) {
+if (epParam === "movie") {
+var td = String((anime && anime.typeDescription) || "");
+if (/\u7535\u5f71|\u5267\u573a\u7248/.test(td)) return eps;
+return eps.filter(function (ep) { return /movie|\u5267\u573a\u7248/i.test(ep.episodeTitle || ""); });
+}
+var target = parseInt(epParam, 10);
+if (!target) return eps;
+var byTitle = eps.filter(function (ep) { return extractEpisodeNumberFromTitle(ep.episodeTitle) === target; });
+if (byTitle.length === 1) return byTitle;
+return eps.filter(function (ep) { return parseInt(ep.episodeNumber, 10) === target; });
+}
+
+function doSearch(keyword, light, epParam) {
+if (epParam) { doSearchLive(keyword, light, epParam); return; }
 if (redisOn) {
 redisGet("loon:s:" + keyword, 1200).then(function (raw) {
 var hit = null;
@@ -4661,13 +4677,13 @@ console.log("[本地弹幕] 搜索命中云缓存: " + keyword);
 emitSearch(hit, "云缓存", light);
 return;
 }
-doSearchLive(keyword, light);
+doSearchLive(keyword, light, epParam);
 });
 return;
 }
-doSearchLive(keyword, light);
+doSearchLive(keyword, light, epParam);
 }
-function doSearchLive(keyword, light) {
+function doSearchLive(keyword, light, epParam) {
 var slots = [null, null, null, null, null, null];
 var pendingCount = 6;
 var searchDone = false;
@@ -4678,21 +4694,33 @@ var six = slots;
 var localB = six[0], localT = six[1], localY = six[2], localQ = six[3], localM = six[4], remote = six[5];
 var local = null;
 if (localB || localT || localY || localQ || localM) local = (localB || []).concat(localT || []).concat(localY || []).concat(localQ || []).concat(localM || []);
-if (local || remote) {
+var hasInput = !!(local || remote);
 var out = [];
+if (hasInput) {
 if (local) out = out.concat(local);
 if (remote) { saveRemoteIds(remote, !light); out = out.concat(remote); }
+if (epParam) {
+out = out.map(function (a) {
+if (!a.__local) return a;
+var feps = filterEpisodesForParam(a.episodes || [], epParam, a);
+if (!feps.length) return null;
+var cp = {};
+for (var kk in a) cp[kk] = a[kk];
+cp.episodes = feps;
+return cp;
+}).filter(function (a) { return !!a; });
+}
 var label = (localB ? "bilibili" : "") + (localT ? (localB ? "+tencent" : "tencent") : "") + (localY ? ((localB || localT) ? "+youku" : "youku") : "") + (localQ ? ((localB || localT || localY) ? "+iqiyi" : "iqiyi") : "") + (localM ? ((localB || localT || localY || localQ) ? "+imgo" : "imgo") : "") + (remote ? (local ? "+server" : "server") : "");
-if (redisOn && out.length) {
+if (redisOn && out.length && !epParam) {
 redisSet("loon:s:" + keyword, JSON.stringify(out), 600, 2000).then(function () {
 emitSearch(out, label || "server", light);
 });
-} else {
+} else if (out.length) {
 emitSearch(out, label || "server", light);
 }
-return;
+if (out.length) return;
 }
-relaySearch(keyword).then(function (animes2) {
+relaySearch(keyword, epParam).then(function (animes2) {
 if (animes2) { emitSearch(animes2, "弹弹play"); return;}
 console.log("[本地弹幕] 本地无结果，放行回源");
 passThrough();
@@ -4748,9 +4776,11 @@ var mBangumi = rest.match(/^\/api\/v2\/bangumi\/([0-9A-Za-z]+)/);
 if (mSearch || mSearchAnime) {
 var qs = (mSearch || mSearchAnime)[1];
 var kw = "";
+var epParam = "";
 qs.split("&").forEach(function (kv) {
 var p = kv.split("=");
 if (p[0] === "anime" || p[0] === "keyword") kw = decodeURIComponent(p.slice(1).join("=") || "");
+if (p[0] === "episode") epParam = decodeURIComponent(p.slice(1).join("=") || "");
 });
 kw = kw.replace(/\u3010\u672c\u5730\u3011/g, "")
   .replace(/\((?:19|20)\d{2}\)|\(N\/A\)/g, "")
@@ -4758,7 +4788,7 @@ kw = kw.replace(/\u3010\u672c\u5730\u3011/g, "")
   .replace(/\s*from\s+\S+\s*$/i, "")
   .trim();
 if (!kw) { passThrough(); return;}
-doSearch(kw, !!mSearchAnime);
+doSearch(kw, !!mSearchAnime, mSearch ? epParam : "");
 return;
 }
 
