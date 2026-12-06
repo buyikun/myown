@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1206-19（2026-12-06）
+* 弹幕本地优先 · 构建 1206-20（2026-12-06）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -4214,7 +4214,8 @@ return out;
 
 function httpGetRaw(url, headers, dataType, timeoutSec, policy) {
 return new Promise(function (resolve, reject) {
-var opts = { url: url, headers: headers || {}, timeout: timeoutSec || 15000, node: policy || "DIRECT", policy: policy || "DIRECT"};
+var opts = { url: url, headers: headers || {}, timeout: timeoutSec || 15000 };
+if (policy !== null) { opts.node = policy || "DIRECT"; opts.policy = policy || "DIRECT"; }
 if (dataType) opts["data-type"] = dataType;
 $httpClient.get(opts, function (err, resp, data) {
 if (err) reject(new Error(String(err)));
@@ -4241,7 +4242,9 @@ return { status: r.status, headers: r.headers || {}, text: typeof r.data === "st
 },
 postJson: function (url, bodyObj, headers) {
 return new Promise(function (resolve, reject) {
-$httpClient.post({ url: url, headers: headers || {}, body: JSON.stringify(bodyObj), timeout: 15000, node: policy, policy: policy }, function (err, resp, data) {
+var postOpts = { url: url, headers: headers || {}, body: JSON.stringify(bodyObj), timeout: 15000 };
+if (policy !== null) { postOpts.node = policy || "DIRECT"; postOpts.policy = policy || "DIRECT"; }
+$httpClient.post(postOpts, function (err, resp, data) {
 if (err) reject(new Error(String(err)));
 else if (resp && resp.status !== 200) reject(new Error("HTTP " + resp.status + " " + url));
 else { try { resolve(JSON.parse(data)); } catch (e) { reject(new Error("JSON 解析失败 " + url)); } }
@@ -4250,7 +4253,9 @@ else { try { resolve(JSON.parse(data)); } catch (e) { reject(new Error("JSON 解
 },
 postForm: function (url, formString, headers) {
 return new Promise(function (resolve, reject) {
-$httpClient.post({ url: url, headers: headers || {}, body: formString, timeout: 15000, node: policy, policy: policy }, function (err, resp, data) {
+var formOpts = { url: url, headers: headers || {}, body: formString, timeout: 15000 };
+if (policy !== null) { formOpts.node = policy || "DIRECT"; formOpts.policy = policy || "DIRECT"; }
+$httpClient.post(formOpts, function (err, resp, data) {
 if (err) reject(new Error(String(err)));
 else if (resp && resp.status !== 200) reject(new Error("HTTP " + resp.status + " " + url));
 else { try { resolve(JSON.parse(data)); } catch (e) { resolve(String(data || "")); } }
@@ -4279,7 +4284,7 @@ if (m === "代理" || m === "关闭") return m;
 return "直连";
 }
 
-var biliNet = makeNet("DIRECT");
+var biliNet = makeNet(null);
 
 var IDMAP_KEY = "danmu_bili_idmap_v1";
 function loadIdMap() {
@@ -4336,7 +4341,7 @@ $persistentStore.write(JSON.stringify(reg), ANIMES_KEY);
 var RELAY = "https://api.danmaku.weeblify.app/ddp/v1?path=";
 function fetchRelay(relayPath, timeoutSec) {
 return new Promise(function (resolve, reject) {
-$httpClient.get({ url: RELAY + relayPath, timeout: timeoutSec || 10000, node: "DIRECT", policy: "DIRECT"}, function (err, resp, data) {
+$httpClient.get({ url: RELAY + relayPath, timeout: timeoutSec || 10000 }, function (err, resp, data) {
 if (err) reject(new Error(String(err)));
 else {
 try { resolve(JSON.parse(data));}
@@ -4403,7 +4408,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1206-19 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1206-20 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
@@ -4444,7 +4449,7 @@ var mango = mangoMode === "\u5173\u95ed" ? null : createMangoSource(makeNet(poli
 
 function redisCall(method, path, body, timeoutMs) {
 return new Promise(function (resolve) {
-var opts = { url: redisBase + path, timeout: timeoutMs, node: "DIRECT", policy: "DIRECT", headers: { "Authorization": "Bearer " + redisToken } };
+var opts = { url: redisBase + path, timeout: timeoutMs, headers: { "Authorization": "Bearer " + redisToken } };
 if (body != null) opts.body = body;
 var cb = function (err, resp, data) {
 if (err || !data) { resolve(null); return; }
@@ -4506,7 +4511,7 @@ while (ks.length > 100) delete c[ks.shift()];
 try { $persistentStore.write(JSON.stringify(c), PLAT_KEY); } catch (e) {}
 }
 function platFetchJson(url, headers, timeoutMs) {
-return httpGetRaw(url, headers || {}, null, timeoutMs || 6000, "DIRECT").then(function (r) {
+return httpGetRaw(url, headers || {}, null, timeoutMs || 6000, null).then(function (r) {
 if (r.status !== 200) return null;
 try { return JSON.parse(typeof r.data === "string" ? r.data : String(r.data || "")); } catch (e) { return null; }
 }).catch(function () { return null; });
@@ -4825,7 +4830,7 @@ $persistentStore.write(JSON.stringify(reg), REMOTE_KEY);
 function fetchServerSearch() {
 return new Promise(function (resolve) {
 if (!serverBase) { resolve(null); return; }
-$httpClient.get({ url: serverBase + rest, timeout: 10000, node: "DIRECT", policy: "DIRECT" }, function (err, resp, data) {
+$httpClient.get({ url: serverBase + rest, timeout: 10000 }, function (err, resp, data) {
 if (err || !data) { resolve(null); return; }
 try {
 var body = JSON.parse(data);
