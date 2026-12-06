@@ -4393,7 +4393,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1206-9 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1206-10 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -5027,10 +5027,8 @@ else if (localEp.indexOf("mg:") === 0) { src = mango; localEp = localEp.slice(3)
 else if (localEp.indexOf("|") > 0) { src = tencent; srcName = "腾讯"; }
 if (!src) { passThrough(); return; }
 var commentCacheKey = "loon:c:" + danmuLimit + ":" + rawEp;
-var queuePromise = queuePrefetchNext(numId);
 var afterPrefetch = function (fn) {
 if (!prefetchNext) { fn(); return; }
-if (redisOn) { queuePromise.then(fn); return; }
 prefetchNextEpisode(numId, fn);
 };
 var fetchLocalComments = function () {
