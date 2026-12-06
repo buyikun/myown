@@ -1,5 +1,5 @@
 #!name = 弹幕本地优先
-#!desc = 弹幕本地优先（构建 1206-16）\n【简介】\n把弹幕抓取从服务器搬到你的手机上：播放器里填「虚拟地址」（默认 danmu.127.0.0.1.sslip.io，这个地址后面没有服务器），播放器会按自建源发匹配请求，全部由插件在手机本地答：优先从爱奇艺、优酷、腾讯视频、芒果TV、哔哩哔哩 五个源直取弹幕，住宅网络不易被风控。自动匹配与 danmu_api 同一套逻辑。可选填一个「回源地址」（你自己的 danmu_api），本地没中时插件替你去回源取，搜索结果也会合并进来；不填则纯本地。\n【简单帮助】\n1. 播放器里把弹幕源地址填成「虚拟地址」参数的值（默认即可用，备用 danmu.localtest.me）\n2. 确认本插件 MitM 名单里有该域名（已预置），并开启 MitM 证书\n3. 有自己的 danmu_api 就把地址填进「回源地址」，没有就留空\n4. 每源可设直连/代理/关闭；选代理的源走「代理策略名」里填的策略组，可解锁港澳台限定番剧\n老用法兼容：播放器填真实弹幕服务地址时，把它填进「回源地址」，未命中仍放行回该服务。\n更多说明见脚本文件头部。
+#!desc = 弹幕本地优先（构建 1206-17）\n【简介】\n把弹幕抓取从服务器搬到你的手机上：播放器里填「虚拟地址」（默认 danmu.127.0.0.1.sslip.io，这个地址后面没有服务器），播放器会按自建源发匹配请求，全部由插件在手机本地答：优先从爱奇艺、优酷、腾讯视频、芒果TV、哔哩哔哩 五个源直取弹幕，住宅网络不易被风控。自动匹配与 danmu_api 同一套逻辑。可选填一个「回源地址」（你自己的 danmu_api），本地没中时插件替你去回源取，搜索结果也会合并进来；不填则纯本地。\n【简单帮助】\n1. 播放器里把弹幕源地址填成「虚拟地址」参数的值（默认即可用，备用 danmu.localtest.me）\n2. 确认本插件 MitM 名单里有该域名（已预置），并开启 MitM 证书\n3. 有自己的 danmu_api 就把地址填进「回源地址」，没有就留空\n4. 每源可设直连/代理/关闭；选代理的源走「代理策略名」里填的策略组，可解锁港澳台限定番剧\n老用法兼容：播放器填真实弹幕服务地址时，把它填进「回源地址」并自行把该域名加进 MitM 名单，未命中仍放行回该服务。\n更多说明见脚本文件头部。
 #!author = buyikun
 #!homepage = https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js
 #!icon = https://raw.githubusercontent.com/buyikun/myown/main/icon/Danmu.png
@@ -23,7 +23,7 @@ RedisToken = input,"",tag=云缓存令牌（选填）,desc=Upstash Redis 的读�
 TmdbToken = input,"",tag=TMDB 令牌（选填）,desc=填 TMDB 的 Read Access Token 可增强播出平台自动识别；不填则用 TVmaze 与 Bangumi 查询
 
 [Script]
-http-request ^https?:\/\/.+?\/api\/v2\/(search\/(episodes|anime)|match|comment\/.+|bangumi\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,requires-body=true,timeout=60,argument=[{Enable},{VirtBase},{ApiBase},{Marker},{MergeServer},{IqiyiMode},{YoukuMode},{TencentMode},{MangoMode},{BiliMode},{ProxyPolicy},{DanmuLimit},{RedisRest},{RedisToken},{TmdbToken}],tag=弹幕本地优先 1206-16
+http-request ^https?:\/\/.+?\/api\/v2\/(search\/(episodes|anime)|match|comment\/.+|bangumi\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,requires-body=true,timeout=60,argument=[{Enable},{VirtBase},{ApiBase},{Marker},{MergeServer},{IqiyiMode},{YoukuMode},{TencentMode},{MangoMode},{BiliMode},{ProxyPolicy},{DanmuLimit},{RedisRest},{RedisToken},{TmdbToken}],tag=弹幕本地优先 1206-17
 
 [Mitm]
-hostname = api.dandanplay.net, danmu.127.0.0.1.sslip.io, danmu.localtest.me
+hostname = danmu.127.0.0.1.sslip.io, danmu.localtest.me
