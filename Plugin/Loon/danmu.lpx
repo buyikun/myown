@@ -8,7 +8,7 @@
 [Argument]
 VirtBase = input,"https://danmu.127.0.0.1.sslip.io",tag=虚拟地址,desc=填进播放器的弹幕源地址；该域名解析到 127.0.0.1、后面没有服务器，请求全由插件本地答（备用域名 danmu.localtest.me）；改了这里也要把新域名加进本插件 MitM 名单
 ApiBase = input,"",tag=回源地址（选填）,desc=你自己的 danmu_api 地址：本地没中时插件替你去它那取弹幕、匹配并合并搜索结果；留空则纯本地。老用法里填的真实服务地址放这里也兼容
-MergeServer = switch,true,tag=合并回源结果,desc=搜索时把回源地址的结果一起显示（本地在前）；关闭只显示本地结果，更快；没填回源地址时此开关无作用
+MergeServer = switch,true,tag=合并回源结果（开启会变慢）,desc=搜索时把回源地址的结果一起显示（本地在前）；关闭只显示本地结果，更快；没填回源地址时此开关无作用
 IqiyiMode = select,"直连","代理","关闭",tag=爱奇艺,desc=本源取弹幕方式：直连走手机网络；代理走下方策略组；关闭则该源不参与
 YoukuMode = select,"直连","代理","关闭",tag=优酷视频,desc=本源取弹幕方式：直连走手机网络；代理走下方策略组；关闭则该源不参与
 TencentMode = select,"关闭","直连","代理",tag=腾讯视频,desc=本源取弹幕方式：直连走手机网络；代理走下方策略组；关闭则该源不参与
