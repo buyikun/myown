@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1206-1（2026-12-05）
+* 弹幕本地优先 · 构建 1206-2（2026-12-05）
 * 拦截发往所填弹幕服务地址的 search/match/comment，优先从手机本地网络直取
 * 爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩 五源弹幕（移植自 danmu_api v1.22.1），未命中放行回源。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置，示例地址为弹弹play 官方地址。
@@ -4391,7 +4391,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1206-1 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1206-2 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -4461,9 +4461,9 @@ animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (a.type || "\u5
 type: a.type || "tvseries",
 typeDescription: a.type || "tvseries",
 imageUrl: a.imageUrl || "",
-episodes: (a.episodes || []).map(function (ep) {
+episodes: (a.episodes || []).map(function (ep, epi) {
 var epm = String(ep.episodeId || "").match(/\|ep(\d+)\|/);
-return { episodeId: mintEpisodeId(map, ep.episodeId), episodeTitle: ep.episodeTitle, url: epm ? "https://www.bilibili.com/bangumi/play/ep" + epm[1] : ""};
+return { episodeId: mintEpisodeId(map, ep.episodeId), episodeNumber: String(extractEpisodeNumberFromTitle(ep.episodeTitle) || (epi + 1)), episodeTitle: ep.episodeTitle, url: epm ? "https://www.bilibili.com/bangumi/play/ep" + epm[1] : ""};
 })
 };
 });
@@ -4493,10 +4493,10 @@ animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (normType || "\
 type: normType || "tvseries",
 typeDescription: normType || "tvseries",
 imageUrl: a.imageUrl || "",
-episodes: (a.episodes || []).map(function (ep) {
+episodes: (a.episodes || []).map(function (ep, epi) {
 var parts = String(ep.episodeId || "").split("|");
 var url = parts.length === 2 ? "https://v.qq.com/x/cover/" + parts[0] + "/" + parts[1] + ".html" : "";
-return { episodeId: mintEpisodeId(map, "tx:" + ep.episodeId), episodeTitle: "\u3010qq\u3011" + ep.episodeTitle, url: url };
+return { episodeId: mintEpisodeId(map, "tx:" + ep.episodeId), episodeNumber: String(extractEpisodeNumberFromTitle(ep.episodeTitle) || (epi + 1)), episodeTitle: "\u3010qq\u3011" + ep.episodeTitle, url: url };
 })
 };
 });
@@ -4529,10 +4529,10 @@ animeTitle: clean + "(" + (a.year || "N/A") + ")\u3010" + (a.type || "\u52a8\u6f
 type: a.type || "tvseries",
 typeDescription: a.type || "tvseries",
 imageUrl: a.imageUrl || "",
-episodes: (a.episodes || []).map(function (ep) {
+episodes: (a.episodes || []).map(function (ep, epi) {
 var parts = String(ep.episodeId || "").split("|");
 var url = parts.length === 2 ? "https://v.youku.com/v_show/id_" + parts[1] + ".html" : "";
-return { episodeId: mintEpisodeId(map, "yk:" + ep.episodeId), episodeTitle: "\u3010youku\u3011" + ep.episodeTitle, url: url };
+return { episodeId: mintEpisodeId(map, "yk:" + ep.episodeId), episodeNumber: String(extractEpisodeNumberFromTitle(ep.episodeTitle) || (epi + 1)), episodeTitle: "\u3010youku\u3011" + ep.episodeTitle, url: url };
 })
 };
 });
@@ -4562,8 +4562,8 @@ animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (a.type || "\u7
 type: a.type || "tvseries",
 typeDescription: a.type || "tvseries",
 imageUrl: a.imageUrl || "",
-episodes: (a.episodes || []).map(function (ep) {
-return { episodeId: mintEpisodeId(map, "iq:" + ep.episodeId), episodeTitle: "\u3010iqiyi\u3011" + ep.episodeTitle, url: ep.episodeId };
+episodes: (a.episodes || []).map(function (ep, epi) {
+return { episodeId: mintEpisodeId(map, "iq:" + ep.episodeId), episodeNumber: String(extractEpisodeNumberFromTitle(ep.episodeTitle) || (epi + 1)), episodeTitle: "\u3010iqiyi\u3011" + ep.episodeTitle, url: ep.episodeId };
 })
 };
 });
@@ -4593,8 +4593,8 @@ animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (a.type || "\u7
 type: a.type || "tvseries",
 typeDescription: a.type || "tvseries",
 imageUrl: a.imageUrl || "",
-episodes: (a.episodes || []).map(function (ep) {
-return { episodeId: mintEpisodeId(map, "mg:" + ep.episodeId), episodeTitle: "\u3010imgo\u3011" + ep.episodeTitle, url: ep.episodeId };
+episodes: (a.episodes || []).map(function (ep, epi) {
+return { episodeId: mintEpisodeId(map, "mg:" + ep.episodeId), episodeNumber: String(extractEpisodeNumberFromTitle(ep.episodeTitle) || (epi + 1)), episodeTitle: "\u3010imgo\u3011" + ep.episodeTitle, url: ep.episodeId };
 })
 };
 });
