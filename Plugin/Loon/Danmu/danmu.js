@@ -4393,7 +4393,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1206-14 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1206-15 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -4836,13 +4836,32 @@ function doSearchLive(keyword, light, epParam) {
 var slots = [null, null, null, null, null, null];
 var pendingCount = 6;
 var searchDone = false;
+var platPromise = new Promise(function (res) { try { resolveAutoPlatform(keyword, null, function (k) { res(k || null); }); } catch (e) { res(null); } });
 function finishSearch() {
 if (searchDone) return;
 searchDone = true;
+var proceeded = false;
+var go = function (plat) { if (proceeded) return; proceeded = true; doFinishSearch(plat); };
+Promise.race([platPromise, new Promise(function (r) { setTimeout(function () { r(null); }, 1500); })]).then(go);
+setTimeout(function () { go(null); }, 2500);
+}
+function doFinishSearch(plat) {
 var six = slots;
 var localB = six[0], localT = six[1], localY = six[2], localQ = six[3], localM = six[4], remote = six[5];
 var local = null;
-if (localB || localT || localY || localQ || localM) local = (localB || []).concat(localT || []).concat(localY || []).concat(localQ || []).concat(localM || []);
+if (localB || localT || localY || localQ || localM) {
+var groups = [["bilibili", localB], ["tencent", localT], ["youku", localY], ["iqiyi", localQ], ["imgo", localM]];
+if (plat) {
+for (var gi = 0; gi < groups.length; gi++) {
+if (groups[gi][0] === plat && groups[gi][1] && groups[gi][1].length) {
+if (gi > 0) { var g0 = groups.splice(gi, 1)[0]; groups.unshift(g0); console.log("[本地弹幕] 搜索列表平台置顶: " + plat); }
+break;
+}
+}
+}
+local = [];
+groups.forEach(function (g) { if (g[1]) local = local.concat(g[1]); });
+}
 var hasInput = !!(local || remote);
 var out = [];
 if (hasInput) {
