@@ -1,8 +1,8 @@
 /*
-* 弹幕本地优先 · 构建 1206-7（2026-12-05）
-* 拦截发往所填弹幕服务地址的 search/match/comment，优先从手机本地网络直取
-* 爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩 五源弹幕（移植自 danmu_api v1.22.1），未命中放行回源。
-* 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置，示例地址为弹弹play 官方地址。
+* 弹幕本地优先 · 构建 1206-16（2026-12-06）
+* 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
+* 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
+* 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
 */
 
 /**
@@ -4179,9 +4179,13 @@ function parseFileName(fileName) {
   return { cleanFileName: beforeAt, preferredPlatform: afterAt };
 }
 
+
+
+
 /* ============================================================
 * 宿主层：Loon $httpClient 网络注入 + 请求拦截 + 源路由
-* 本地源：Bilibili + 腾讯视频 + 优酷 + 爱奇艺 + 芒果TV（手机本地直取，每源 直连/代理/关闭 三段选择） -> 弹弹play 中转（海外，慢则跳过） -> 放行回源
+* 本地源：Bilibili + 腾讯视频 + 优酷 + 爱奇艺 + 芒果TV（手机本地直取，每源 直连/代理/关闭 三段选择） -> 弹弹play 中转（海外，慢则跳过） -> 回源代取 / 放行回源
+* 1206-16 起双地址：虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器、请求全由脚本本地答，播放器按自建源发 match）+ 回源地址（可选真 danmu_api，本地没中时代取/合并）；老用法（锚真实地址）兼容，放行逻辑不变
 * episodeId 对外保持数字：本地映射表把数字 ID 换回 B 站的 ss|ep|cid 编码
 * ============================================================ */
 function b64encodeBytes(bytes) {
@@ -4382,7 +4386,8 @@ try {
   }
 } catch (e) {}
 function policyFor(mode) { return mode === "\u4ee3\u7406" ? proxyPolicy : "DIRECT"; }
-var base = String(args.ApiBase || "https://api.dandanplay.net").replace(/\/+$/, "");
+var base = String(args.ApiBase || "").replace(/\/+$/, "");
+var virtBase = String(args.VirtBase || "https://danmu.127.0.0.1.sslip.io").replace(/\/+$/, "");
 var url = ($request && $request.url) || "";
 var danmuLimitRaw = parseInt(String(args.DanmuLimit == null ? "" : args.DanmuLimit).trim(), 10);
 var danmuLimit = (isNaN(danmuLimitRaw) || danmuLimitRaw < 0) ? 8000 : (danmuLimitRaw === 0 ? 1000000 : danmuLimitRaw);
@@ -4393,13 +4398,39 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1206-15 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
-if (!enabled || url.indexOf(base)!== 0) {
+console.log("[本地弹幕] 构建 1206-16 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
+var reqBase = "";
+var reqIsVirtual = false;
+if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
+else if (base && url.indexOf(base) === 0) { reqBase = base; }
+else if (url.indexOf("https://api.dandanplay.net") === 0) { reqBase = "https://api.dandanplay.net"; }
+else if (url.indexOf("http://api.dandanplay.net") === 0) { reqBase = "http://api.dandanplay.net"; }
+if (!enabled || !reqBase) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
 return;
 }
-var rest = url.slice(base.length);
+var rest = url.slice(reqBase.length);
+var serverBase = base || (reqIsVirtual ? "" : reqBase);
+function serverGetJson(path) {
+if (!serverBase) return Promise.resolve(null);
+return biliNet.fetchRaw(serverBase + path).then(function (r) {
+if (r.status !== 200) return null;
+try { return JSON.parse(r.text); } catch (e) { return null; }
+}).catch(function () { return null; });
+}
+function serverPostJson(path, obj) {
+if (!serverBase) return Promise.resolve(null);
+return biliNet.postJson(serverBase + path, obj, { "Content-Type": "application/json" }).catch(function () { return null; });
+}
+function emptySearch() { doneJSON({ errorCode: 0, success: true, errorMessage: "", animes: [] }); }
+function emptyComments() { doneJSON({ errorCode: 0, success: true, errorMessage: "", count: 0, comments: [] }); }
+function fetchServerComment(id) {
+serverGetJson("/api/v2/comment/" + id + "?from=0&withRelated=true&chConvert=0").then(function (j) {
+if (j && j.comments) { console.log("[本地弹幕] 回源代取弹幕 " + (j.count || j.comments.length) + " 条"); doneJSON({ errorCode: 0, success: true, errorMessage: "", count: j.count || j.comments.length, comments: j.comments }); }
+else emptyComments();
+});
+}
 var bili = biliMode === "\u5173\u95ed" ? null : createBilibiliSource(makeNet(policyFor(biliMode)), { limit: danmuLimit});
 var tencent = tencentMode === "\u5173\u95ed" ? null : createTencentSource(makeNet(policyFor(tencentMode)), { limit: danmuLimit});
 var youku = youkuMode === "\u5173\u95ed" ? null : createYoukuSource(makeNet(policyFor(youkuMode)), { limit: danmuLimit, store: danmuStore });
@@ -4790,7 +4821,8 @@ $persistentStore.write(JSON.stringify(reg), REMOTE_KEY);
 }
 function fetchServerSearch() {
 return new Promise(function (resolve) {
-$httpClient.get({ url: url, timeout: 4000, node: "DIRECT", policy: "DIRECT" }, function (err, resp, data) {
+if (!serverBase) { resolve(null); return; }
+$httpClient.get({ url: serverBase + rest, timeout: 10000, node: "DIRECT", policy: "DIRECT" }, function (err, resp, data) {
 if (err || !data) { resolve(null); return; }
 try {
 var body = JSON.parse(data);
@@ -4890,6 +4922,7 @@ if (out.length) return;
 }
 relaySearch(keyword, epParam).then(function (animes2) {
 if (animes2) { emitSearch(animes2, "弹弹play"); return;}
+if (reqIsVirtual) { console.log("[本地弹幕] 本地与回源均无结果，返回空列表"); emptySearch(); return; }
 console.log("[本地弹幕] 本地无结果，放行回源");
 passThrough();
 });
@@ -4955,7 +4988,7 @@ kw = kw.replace(/\u3010\u672c\u5730\u3011/g, "")
   .replace(/\u3010[^\u3011]*\u3011\s*from\s+\S+\s*$/i, "")
   .replace(/\s*from\s+\S+\s*$/i, "")
   .trim();
-if (!kw) { passThrough(); return;}
+if (!kw) { if (reqIsVirtual) emptySearch(); else passThrough(); return;}
 doSearch(kw, !!mSearchAnime, mSearch ? epParam : "");
 return;
 }
@@ -4963,7 +4996,7 @@ return;
 if (mComment) {
 var numId = mComment[1];
 var remoteIds = loadRemoteIds();
-if (remoteIds.episodes && remoteIds.episodes[numId]) { passThrough(); return;}
+if (remoteIds.episodes && remoteIds.episodes[numId]) { if (reqIsVirtual) { fetchServerComment(numId); } else passThrough(); return;}
 var map = loadIdMap();
 var localEp = map[numId];
 var rawEp = localEp;
@@ -4975,7 +5008,7 @@ else if (localEp.indexOf("tx:") === 0) { src = tencent; localEp = localEp.slice(
 else if (localEp.indexOf("iq:") === 0) { src = iqiyi; localEp = localEp.slice(3); srcName = "爱奇艺"; }
 else if (localEp.indexOf("mg:") === 0) { src = mango; localEp = localEp.slice(3); srcName = "芒果"; }
 else if (localEp.indexOf("|") > 0) { src = tencent; srcName = "腾讯"; }
-if (!src) { passThrough(); return; }
+if (!src) { if (reqIsVirtual) emptyComments(); else passThrough(); return; }
 var commentCacheKey = "loon:c:" + danmuLimit + ":" + rawEp;
 var fetchLocalComments = function () {
 src.getComments(localEp).then(function (list) {
@@ -4989,8 +5022,8 @@ redisSet(commentCacheKey, JSON.stringify(comments), 86400, 2500).then(respond);
 respond();
 }
 }).catch(function (e) {
-console.log("[本地弹幕] 本地弹幕失败，放行: " + (e && e.message? e.message: e));
-passThrough();
+console.log("[本地弹幕] 本地弹幕失败: " + (e && e.message? e.message: e));
+if (reqIsVirtual) emptyComments(); else passThrough();
 });
 };
 var localCached = null;
@@ -5020,8 +5053,9 @@ var cpath = "/v2/comment/" + numId + "?from=0&withRelated=true&chConvert=0";
 fetchRelay(encodeURIComponent(cpath), 8000).then(function (j) {
 if (j && j.success && j.comments) {
 doneJSON({ errorCode: 0, success: true, errorMessage: "", count: j.count || j.comments.length, comments: j.comments});
-} else passThrough();
-}).catch(function () { passThrough();});
+} else if (reqIsVirtual) fetchServerComment(numId);
+else passThrough();
+}).catch(function () { if (reqIsVirtual) fetchServerComment(numId); else passThrough(); });
 return;
 }
 
@@ -5044,6 +5078,11 @@ return { seasonId: "season-" + aid, episodeId: ep.episodeId, episodeTitle: ep.ep
 })
 }
 });
+} else if (reqIsVirtual) {
+serverGetJson(rest).then(function (j) {
+if (j && (j.bangumi || j.success)) doneJSON(j);
+else doneJSON({ errorCode: 0, success: false, errorMessage: "not found", bangumi: null });
+});
 } else passThrough();
 return;
 }
@@ -5055,7 +5094,7 @@ var rawName = body.fileName || body.animeTitle || "";
 var pf = parseFileName(rawName);
 var parsed = extractTitleSeasonEpisode(pf.cleanFileName);
 var title = parsed.title;
-if (!title) { passThrough(); return; }
+if (!title) { if (reqIsVirtual) doneJSON({ errorCode: 0, success: true, errorMessage: "", isMatched: false, matches: [] }); else passThrough(); return; }
 var SEARCHERS = { bilibili: biliSearch, tencent: tencentSearch, youku: youkuSearch, iqiyi: iqiyiSearch, imgo: mangoSearch };
 var ALL_KEYS = ["bilibili", "tencent", "youku", "iqiyi", "imgo"];
 function platformKey(p) {
@@ -5068,7 +5107,26 @@ if (/imgo|mgtv|芒果/i.test(p)) return "imgo";
 return null;
 }
 var hintKey = platformKey(pf.preferredPlatform);
-if (pf.preferredPlatform && !hintKey) { passThrough(); return; }
+function relayMatch() {
+if (!serverBase) { console.log("[本地弹幕] 本地未命中且无回源，返回未匹配"); doneJSON({ errorCode: 0, success: true, errorMessage: "", isMatched: false, matches: [] }); return; }
+console.log("[本地弹幕] 本地未命中，代取回源匹配: " + serverBase);
+serverPostJson("/api/v2/match", body).then(function (j) {
+if (j && j.success) {
+if (j.isMatched && j.matches && j.matches.length) {
+saveRemoteIds(j.matches.map(function (mm) { return { animeId: mm.animeId, episodes: [{ episodeId: mm.episodeId }] }; }), true);
+console.log("[本地弹幕] 回源匹配命中: " + (j.matches[0].animeTitle || ""));
+}
+doneJSON(j);
+} else {
+doneJSON({ errorCode: 0, success: true, errorMessage: "", isMatched: false, matches: [] });
+}
+});
+}
+function matchMiss() {
+if (reqIsVirtual) relayMatch();
+else { console.log("[本地弹幕] 本地核心匹配未命中，放行回源"); passThrough(); }
+}
+if (pf.preferredPlatform && !hintKey) { if (reqIsVirtual) relayMatch(); else passThrough(); return; }
 function collectSearches(keys, cb) {
 var res = keys.map(function () { return null; });
 var doneFlags = keys.map(function () { return false; });
@@ -5114,16 +5172,10 @@ tryMatchWith(animes, function (ok) { if (!ok) next(); });
 function startMatch(hk) {
 if (hk) {
 attemptKeys([hk], function () {
-attemptKeys(ALL_KEYS.filter(function (k) { return k !== hk; }), function () {
-console.log("[本地弹幕] 本地核心匹配未命中，放行回源");
-passThrough();
-});
+attemptKeys(ALL_KEYS.filter(function (k) { return k !== hk; }), matchMiss);
 });
 } else {
-attemptKeys(ALL_KEYS, function () {
-console.log("[本地弹幕] 本地核心匹配未命中，放行回源");
-passThrough();
-});
+attemptKeys(ALL_KEYS, matchMiss);
 }
 }
 if (hintKey) {
