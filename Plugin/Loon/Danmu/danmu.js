@@ -4393,7 +4393,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1206-7 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1206-8 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -4602,6 +4602,24 @@ if (nextRaw) return nextRaw;
 }
 }
 return null;
+}
+
+function queuePrefetchNext(numId) {
+if (!prefetchNext || !redisOn) return Promise.resolve(false);
+var nextRaw = null;
+try { nextRaw = findNextEpisodeRaw(numId); } catch (e) {}
+if (!nextRaw) return Promise.resolve(false);
+var key = "loon:c:" + danmuLimit + ":" + nextRaw;
+try { var c = getLocalEpCache(key); if (c && c.length) return Promise.resolve(false); } catch (e) {}
+return redisGet("loon:queue", 2000).then(function (qStr) {
+var q = [];
+try { q = qStr ? JSON.parse(qStr) : []; } catch (e) { q = []; }
+if (!Array.isArray(q)) q = [];
+for (var i = 0; i < q.length; i++) { if (q[i] && q[i].raw === nextRaw) return true; }
+q.push({ raw: nextRaw, limit: danmuLimit, t: Date.now() });
+console.log("[本地弹幕] 下一集已入预取队列");
+return redisSet("loon:queue", JSON.stringify(q), 10800, 2500);
+}).catch(function () { return false; });
 }
 function prefetchNextEpisode(numId, done) {
 if (!prefetchNext) { done(); return; }
@@ -5009,6 +5027,12 @@ else if (localEp.indexOf("mg:") === 0) { src = mango; localEp = localEp.slice(3)
 else if (localEp.indexOf("|") > 0) { src = tencent; srcName = "腾讯"; }
 if (!src) { passThrough(); return; }
 var commentCacheKey = "loon:c:" + danmuLimit + ":" + rawEp;
+var queuePromise = queuePrefetchNext(numId);
+var afterPrefetch = function (fn) {
+if (!prefetchNext) { fn(); return; }
+if (redisOn) { queuePromise.then(fn); return; }
+prefetchNextEpisode(numId, fn);
+};
 var fetchLocalComments = function () {
 src.getComments(localEp).then(function (list) {
 var comments = mapDanmuComments(list);
@@ -5017,10 +5041,10 @@ setLocalEpCache(commentCacheKey, comments);
 var respond = function () { doneJSON({ errorCode: 0, success: true, errorMessage: "", count: comments.length, comments: comments}); };
 if (redisOn && comments.length) {
 redisSet(commentCacheKey, JSON.stringify(comments), 86400, 2500).then(function () {
-prefetchNextEpisode(numId, respond);
+afterPrefetch(respond);
 });
 } else {
-prefetchNextEpisode(numId, respond);
+afterPrefetch(respond);
 }
 }).catch(function (e) {
 console.log("[本地弹幕] 本地弹幕失败，放行: " + (e && e.message? e.message: e));
@@ -5031,7 +5055,7 @@ var localCached = null;
 try { var lc = getLocalEpCache(commentCacheKey); if (lc && lc.length) localCached = lc; } catch (e) {}
 if (localCached) {
 console.log("[本地弹幕] " + srcName + "弹幕命中本地缓存 " + localCached.length + " 条");
-prefetchNextEpisode(numId, function () {
+afterPrefetch(function () {
 doneJSON({ errorCode: 0, success: true, errorMessage: "", count: localCached.length, comments: localCached });
 });
 return;
@@ -5043,7 +5067,7 @@ if (raw) { try { var arr = JSON.parse(raw); if (arr && arr.length) hit = arr; } 
 if (hit) {
 console.log("[本地弹幕] " + srcName + "弹幕命中云缓存 " + hit.length + " 条");
 setLocalEpCache(commentCacheKey, hit);
-prefetchNextEpisode(numId, function () {
+afterPrefetch(function () {
 doneJSON({ errorCode: 0, success: true, errorMessage: "", count: hit.length, comments: hit });
 });
 return;
