@@ -4393,7 +4393,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1206-12 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1206-13 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -4604,23 +4604,6 @@ if (nextRaw) return nextRaw;
 return null;
 }
 
-function queuePrefetchNext(numId) {
-if (!prefetchNext || !redisOn) return Promise.resolve(false);
-var nextRaw = null;
-try { nextRaw = findNextEpisodeRaw(numId); } catch (e) {}
-if (!nextRaw) return Promise.resolve(false);
-var key = "loon:c:" + danmuLimit + ":" + nextRaw;
-try { var c = getLocalEpCache(key); if (c && c.length) return Promise.resolve(false); } catch (e) {}
-return redisGet("loon:queue", 2000).then(function (qStr) {
-var q = [];
-try { q = qStr ? JSON.parse(qStr) : []; } catch (e) { q = []; }
-if (!Array.isArray(q)) q = [];
-for (var i = 0; i < q.length; i++) { if (q[i] && q[i].raw === nextRaw) return true; }
-q.push({ raw: nextRaw, limit: danmuLimit, t: Date.now() });
-console.log("[本地弹幕] 下一集已入预取队列");
-return redisSet("loon:queue", JSON.stringify(q), 10800, 2500);
-}).catch(function () { return false; });
-}
 function prefetchNextEpisode(numId, done) {
 if (!prefetchNext) { done(); return; }
 var nextRaw = null;
