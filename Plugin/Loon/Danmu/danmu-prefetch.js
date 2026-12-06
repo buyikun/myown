@@ -4180,9 +4180,9 @@ function parseFileName(fileName) {
 }
 
 /* ============================================================
-* 弹幕预取定时脚本（构建 1206-8）：由插件 cron 每 2 分钟唤醒，
-* 读取云端队列 loon:queue，把下一集弹幕抓好存进云缓存 loon:c:，
-* 主脚本只负责入队、当前集零等待。队列空则立即退出。
+* 弹幕预取脚本（构建 1206-9）：作为 http-request 脚本排在主脚本之前，
+* 借播放器自己的搜索/匹配/详情请求被唤醒，读取云端队列 loon:queue，
+* 把下一集弹幕抓好存进云缓存 loon:c:，随后原样放行。主脚本只负责入队。
 * ============================================================ */
 function b64encodeBytesP(bytes) {
 var table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -4320,6 +4320,7 @@ var now = Date.now();
 var remain = [];
 for (var i = 0; i < queue.length; i++) {
 var item = queue[i];
+if (Date.now() - now > 6000) { remain.push(item); continue; }
 if (!item || !item.raw || now - (item.t || 0) > 3 * 3600 * 1000) continue;
 var limit = item.limit || pLimit;
 var key = "loon:c:" + limit + ":" + item.raw;
