@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1206-4（2026-12-05）
+* 弹幕本地优先 · 构建 1206-5（2026-12-05）
 * 拦截发往所填弹幕服务地址的 search/match/comment，优先从手机本地网络直取
 * 爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩 五源弹幕（移植自 danmu_api v1.22.1），未命中放行回源。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置，示例地址为弹弹play 官方地址。
@@ -4393,7 +4393,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1206-4 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1206-5 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -4892,21 +4892,39 @@ var body = {};
 try { body = JSON.parse($request.body || "{}");} catch (e) { body = {};}
 var rawName = body.fileName || body.animeTitle || "";
 var pf = parseFileName(rawName);
-if (pf.preferredPlatform && !/bilibili|qq|tencent|youku|iqiyi|imgo|mgtv|\u54d4\u54e9|\u817e\u8baf|\u4f18\u9177|\u7231\u5947\u827a|\u8292\u679c/i.test(pf.preferredPlatform)) { passThrough(); return;}
 var parsed = extractTitleSeasonEpisode(pf.cleanFileName);
 var title = parsed.title;
-if (!title) { passThrough(); return;}
-var fiveP = [biliSearch(title), tencentSearch(title), youkuSearch(title), iqiyiSearch(title), mangoSearch(title)];
-var fiveRes = [null, null, null, null, null];
-var fiveDone = [false, false, false, false, false];
-var matchSettled = false;
-fiveP.forEach(function (p, ix) { Promise.resolve(p).then(function (r) { fiveRes[ix] = r; fiveDone[ix] = true; if (fiveDone.every(Boolean)) finishMatch(); }).catch(function () { fiveDone[ix] = true; if (fiveDone.every(Boolean)) finishMatch(); }); });
-setTimeout(function () { if (!matchSettled && fiveRes.some(function (r) { return !!(r && r.length); })) { console.log("[\u672c\u5730\u5f39\u5e55] \u5339\u914d 10 \u79d2\u5230\u65f6\uff0c\u5148\u7528\u5df2\u6709\u7ed3\u679c"); finishMatch(); } }, 10000);
-function finishMatch() {
-if (matchSettled) return;
-matchSettled = true;
-var five = fiveRes;
-var animes = (five[0] || []).concat(five[1] || []).concat(five[2] || []).concat(five[3] || []).concat(five[4] || []);
+if (!title) { passThrough(); return; }
+var SEARCHERS = { bilibili: biliSearch, tencent: tencentSearch, youku: youkuSearch, iqiyi: iqiyiSearch, imgo: mangoSearch };
+var ALL_KEYS = ["bilibili", "tencent", "youku", "iqiyi", "imgo"];
+function platformKey(p) {
+if (!p) return null;
+if (/bilibili|bili|哔哩/i.test(p)) return "bilibili";
+if (/qq|tencent|腾讯/i.test(p)) return "tencent";
+if (/youku|优酷/i.test(p)) return "youku";
+if (/iqiyi|爱奇艺/i.test(p)) return "iqiyi";
+if (/imgo|mgtv|芒果/i.test(p)) return "imgo";
+return null;
+}
+var hintKey = platformKey(pf.preferredPlatform);
+if (pf.preferredPlatform && !hintKey) { passThrough(); return; }
+function collectSearches(keys, cb) {
+var res = keys.map(function () { return null; });
+var doneFlags = keys.map(function () { return false; });
+var settled = false;
+function finish() {
+if (settled) return;
+settled = true;
+var out = [];
+res.forEach(function (r) { if (r) out = out.concat(r); });
+cb(out);
+}
+keys.forEach(function (k, ix) {
+Promise.resolve(SEARCHERS[k](title)).then(function (r) { res[ix] = r; doneFlags[ix] = true; if (doneFlags.every(Boolean)) finish(); }).catch(function () { doneFlags[ix] = true; if (doneFlags.every(Boolean)) finish(); });
+});
+setTimeout(function () { if (!settled) { console.log("[本地弹幕] 匹配 10 秒到时，结束本轮搜索"); finish(); } }, 10000);
+}
+function tryMatchWith(animes, cb) {
 var cleanAnimes = (animes || []).map(function (a) {
 var c = {};
 for (var k in a) c[k] = a[k];
@@ -4914,7 +4932,7 @@ c.animeTitle = a.cleanTitle || String(a.animeTitle || "");
 return c;
 });
 var res = matchAniAndEpCore(parsed.season, parsed.episode, parsed.year, cleanAnimes, title);
-if (res) {
+if (!res) { cb(false); return; }
 var hit = res.anime, ep = res.episode;
 console.log("[本地弹幕] 本地匹配(danmu_api逻辑): " + hit.animeTitle + " -> " + ep.episodeTitle);
 doneJSON({
@@ -4925,10 +4943,26 @@ animeTitle: (function () { var full = (animes || []).filter(function (x) { retur
 type: hit.type, typeDescription: hit.typeDescription, shift: 0, imageUrl: hit.imageUrl || "", url: ep.url || ""
 }]
 });
-return;
+cb(true);
 }
+function attemptKeys(keys, next) {
+collectSearches(keys, function (animes) {
+tryMatchWith(animes, function (ok) { if (!ok) next(); });
+});
+}
+if (hintKey) {
+console.log("[本地弹幕] 匹配平台提示: " + pf.preferredPlatform + " -> 先查 " + hintKey);
+attemptKeys([hintKey], function () {
+attemptKeys(ALL_KEYS.filter(function (k) { return k !== hintKey; }), function () {
 console.log("[本地弹幕] 本地核心匹配未命中，放行回源");
 passThrough();
+});
+});
+} else {
+attemptKeys(ALL_KEYS, function () {
+console.log("[本地弹幕] 本地核心匹配未命中，放行回源");
+passThrough();
+});
 }
 return;
 }
