@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1206-16（2026-12-06）
+* 弹幕本地优先 · 构建 1206-17（2026-12-06）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -4182,6 +4182,7 @@ function parseFileName(fileName) {
 
 
 
+
 /* ============================================================
 * 宿主层：Loon $httpClient 网络注入 + 请求拦截 + 源路由
 * 本地源：Bilibili + 腾讯视频 + 优酷 + 爱奇艺 + 芒果TV（手机本地直取，每源 直连/代理/关闭 三段选择） -> 弹弹play 中转（海外，慢则跳过） -> 回源代取 / 放行回源
@@ -4398,7 +4399,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1206-16 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1206-17 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
@@ -4866,16 +4867,14 @@ doSearchLive(keyword, light, epParam);
 }
 function doSearchLive(keyword, light, epParam) {
 var slots = [null, null, null, null, null, null];
-var pendingCount = 6;
 var searchDone = false;
+var platNow = null;
 var platPromise = new Promise(function (res) { try { resolveAutoPlatform(keyword, null, function (k) { res(k || null); }); } catch (e) { res(null); } });
+platPromise.then(function (k) { platNow = k; });
 function finishSearch() {
 if (searchDone) return;
 searchDone = true;
-var proceeded = false;
-var go = function (plat) { if (proceeded) return; proceeded = true; doFinishSearch(plat); };
-Promise.race([platPromise, new Promise(function (r) { setTimeout(function () { r(null); }, 1500); })]).then(go);
-setTimeout(function () { go(null); }, 2500);
+doFinishSearch(platNow);
 }
 function doFinishSearch(plat) {
 var six = slots;
@@ -4927,12 +4926,41 @@ console.log("[本地弹幕] 本地无结果，放行回源");
 passThrough();
 });
 }
-var searchJobs = [biliSearch(keyword), tencentSearch(keyword), youkuSearch(keyword), iqiyiSearch(keyword), mangoSearch(keyword), mergeOn ? fetchServerSearch() : Promise.resolve(null)];
-searchJobs.forEach(function (job, idx) {
-Promise.resolve(job).then(function (v) { slots[idx] = v; }, function () { slots[idx] = null; }).then(function () {
-pendingCount--;
-if (pendingCount === 0) finishSearch();
+var KEY_IDX = { bilibili: 0, tencent: 1, youku: 2, iqiyi: 3, imgo: 4 };
+var SRC_FN = [biliSearch, tencentSearch, youkuSearch, iqiyiSearch, mangoSearch];
+var SRC_ON = [!!bili, !!tencent, !!youku, !!iqiyi, !!mango];
+function runJobs(idxs, onDone) {
+var pending = idxs.length;
+if (!pending) { onDone(); return; }
+idxs.forEach(function (ix) {
+var job = ix === 5 ? (mergeOn ? fetchServerSearch() : Promise.resolve(null)) : SRC_FN[ix](keyword);
+Promise.resolve(job).then(function (v) { slots[ix] = v; }, function () { slots[ix] = null; }).then(function () {
+pending--;
+if (pending === 0) onDone();
 });
+});
+}
+function platSurvivors(animes) {
+if (!animes || !animes.length) return 0;
+if (!epParam) return animes.length;
+var n = 0;
+animes.forEach(function (a) { if (filterEpisodesForParam(a.episodes || [], epParam, a).length) n++; });
+return n;
+}
+Promise.race([platPromise, new Promise(function (r) { setTimeout(function () { r(null); }, 1500); })]).then(function (plat) {
+platNow = platNow || plat;
+var pix = plat ? KEY_IDX[plat] : -1;
+if (pix === undefined || pix === null) pix = -1;
+if (pix >= 0 && SRC_ON[pix]) {
+runJobs([pix, 5], function () {
+if (searchDone) return;
+if (platSurvivors(slots[pix]) > 0) { console.log("[本地弹幕] 平台优先：仅查 " + plat + " 已出结果，跳过其余源"); finishSearch(); return; }
+console.log("[本地弹幕] 平台优先未果，展开其余源");
+runJobs([0, 1, 2, 3, 4].filter(function (ix) { return ix !== pix; }), finishSearch);
+});
+} else {
+runJobs([0, 1, 2, 3, 4, 5], finishSearch);
+}
 });
 setTimeout(function () {
 if (!searchDone && slots.some(function (s) { return s && s.length; })) {
