@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1206-6（2026-12-05）
+* 弹幕本地优先 · 构建 1206-7（2026-12-05）
 * 拦截发往所填弹幕服务地址的 search/match/comment，优先从手机本地网络直取
 * 爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩 五源弹幕（移植自 danmu_api v1.22.1），未命中放行回源。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置，示例地址为弹弹play 官方地址。
@@ -4393,7 +4393,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1206-6 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1206-7 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -4567,6 +4567,65 @@ if (raw === null || raw === undefined || raw === "") afterRedis(null, false);
 else afterRedis(raw === "none" ? null : raw, true);
 }).catch(function () { afterRedis(null, false); });
 } else afterRedis(null, false);
+}
+
+
+var prefetchNext = args.PrefetchNext !== false;
+function parseLocalRaw(raw) {
+if (!raw) return null;
+if (raw.indexOf("ss") === 0) return { src: bili, name: "B站", id: raw };
+if (raw.indexOf("yk:") === 0) return { src: youku, name: "优酷", id: raw.slice(3) };
+if (raw.indexOf("tx:") === 0) return { src: tencent, name: "腾讯", id: raw.slice(3) };
+if (raw.indexOf("iq:") === 0) return { src: iqiyi, name: "爱奇艺", id: raw.slice(3) };
+if (raw.indexOf("mg:") === 0) return { src: mango, name: "芒果", id: raw.slice(3) };
+if (raw.indexOf("|") > 0) return { src: tencent, name: "腾讯", id: raw };
+return null;
+}
+function mapDanmuComments(list) {
+return (list || []).map(function (c, i) {
+var f = String(c.p || "").split(",");
+var t = parseFloat(f[0]) || 0;
+return { cid: i + 1, p: t.toFixed(2) + "," + (f[1] || "1") + "," + (f[2] || "16777215") + "," + (f[3] || "[bilibili]"), m: c.m, t: t };
+});
+}
+function findNextEpisodeRaw(numId) {
+var reg = loadAnimeRegistry();
+var map = loadIdMap();
+var keys = Object.keys(reg);
+for (var i = 0; i < keys.length; i++) {
+var eps = (reg[keys[i]] && reg[keys[i]].episodes) || [];
+for (var j = 0; j < eps.length; j++) {
+if (String(eps[j].episodeId) === String(numId) && j + 1 < eps.length) {
+var nextRaw = map[String(eps[j + 1].episodeId)];
+if (nextRaw) return nextRaw;
+}
+}
+}
+return null;
+}
+function prefetchNextEpisode(numId, done) {
+if (!prefetchNext) { done(); return; }
+var nextRaw = null;
+try { nextRaw = findNextEpisodeRaw(numId); } catch (e) {}
+if (!nextRaw) { done(); return; }
+var info = parseLocalRaw(nextRaw);
+if (!info || !info.src) { done(); return; }
+var key = "loon:c:" + danmuLimit + ":" + nextRaw;
+try { var cached = getLocalEpCache(key); if (cached && cached.length) { done(); return; } } catch (e) {}
+setTimeout(function () {
+var finished = false;
+var finish = function () { if (!finished) { finished = true; done(); } };
+setTimeout(finish, 3000);
+info.src.getComments(info.id).then(function (list) {
+var comments = mapDanmuComments(list);
+if (comments.length) {
+setLocalEpCache(key, comments);
+if (redisOn) redisSet(key, JSON.stringify(comments), 86400, 2500);
+console.log("[本地弹幕] 预取下一集(" + info.name + ")完成 " + comments.length + " 条");
+}
+finish();
+}).catch(function () { finish(); });
+}, 500);
 }
 
 function emitSearch(animes, sourceName, light) {
@@ -4952,19 +5011,16 @@ if (!src) { passThrough(); return; }
 var commentCacheKey = "loon:c:" + danmuLimit + ":" + rawEp;
 var fetchLocalComments = function () {
 src.getComments(localEp).then(function (list) {
-var comments = (list || []).map(function (c, i) {
-var f = String(c.p || "").split(",");
-var t = parseFloat(f[0]) || 0;
-return { cid: i + 1, p: t.toFixed(2) + "," + (f[1] || "1") + "," + (f[2] || "16777215") + "," + (f[3] || "[bilibili]"), m: c.m, t: t};
-});
+var comments = mapDanmuComments(list);
 console.log("[本地弹幕] " + srcName + "弹幕返回 " + comments.length + " 条");
 setLocalEpCache(commentCacheKey, comments);
+var respond = function () { doneJSON({ errorCode: 0, success: true, errorMessage: "", count: comments.length, comments: comments}); };
 if (redisOn && comments.length) {
 redisSet(commentCacheKey, JSON.stringify(comments), 86400, 2500).then(function () {
-doneJSON({ errorCode: 0, success: true, errorMessage: "", count: comments.length, comments: comments});
+prefetchNextEpisode(numId, respond);
 });
 } else {
-doneJSON({ errorCode: 0, success: true, errorMessage: "", count: comments.length, comments: comments});
+prefetchNextEpisode(numId, respond);
 }
 }).catch(function (e) {
 console.log("[本地弹幕] 本地弹幕失败，放行: " + (e && e.message? e.message: e));
@@ -4975,7 +5031,9 @@ var localCached = null;
 try { var lc = getLocalEpCache(commentCacheKey); if (lc && lc.length) localCached = lc; } catch (e) {}
 if (localCached) {
 console.log("[本地弹幕] " + srcName + "弹幕命中本地缓存 " + localCached.length + " 条");
+prefetchNextEpisode(numId, function () {
 doneJSON({ errorCode: 0, success: true, errorMessage: "", count: localCached.length, comments: localCached });
+});
 return;
 }
 if (redisOn) {
@@ -4985,7 +5043,9 @@ if (raw) { try { var arr = JSON.parse(raw); if (arr && arr.length) hit = arr; } 
 if (hit) {
 console.log("[本地弹幕] " + srcName + "弹幕命中云缓存 " + hit.length + " 条");
 setLocalEpCache(commentCacheKey, hit);
+prefetchNextEpisode(numId, function () {
 doneJSON({ errorCode: 0, success: true, errorMessage: "", count: hit.length, comments: hit });
+});
 return;
 }
 fetchLocalComments();
