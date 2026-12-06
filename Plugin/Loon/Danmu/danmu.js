@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1204-24（2026-12-05）
+* 弹幕本地优先 · 构建 1206-1（2026-12-05）
 * 拦截发往所填弹幕服务地址的 search/match/comment，优先从手机本地网络直取
 * 爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩 五源弹幕（移植自 danmu_api v1.22.1），未命中放行回源。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置，示例地址为弹弹play 官方地址。
@@ -4391,7 +4391,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1204-24 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1206-1 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -4668,7 +4668,13 @@ return;
 doSearchLive(keyword, light);
 }
 function doSearchLive(keyword, light) {
-Promise.all([biliSearch(keyword), tencentSearch(keyword), youkuSearch(keyword), iqiyiSearch(keyword), mangoSearch(keyword), mergeOn ? fetchServerSearch() : Promise.resolve(null)]).then(function (six) {
+var slots = [null, null, null, null, null, null];
+var pendingCount = 6;
+var searchDone = false;
+function finishSearch() {
+if (searchDone) return;
+searchDone = true;
+var six = slots;
 var localB = six[0], localT = six[1], localY = six[2], localQ = six[3], localM = six[4], remote = six[5];
 var local = null;
 if (localB || localT || localY || localQ || localM) local = (localB || []).concat(localT || []).concat(localY || []).concat(localQ || []).concat(localM || []);
@@ -4691,7 +4697,46 @@ if (animes2) { emitSearch(animes2, "弹弹play"); return;}
 console.log("[本地弹幕] 本地无结果，放行回源");
 passThrough();
 });
+}
+var searchJobs = [biliSearch(keyword), tencentSearch(keyword), youkuSearch(keyword), iqiyiSearch(keyword), mangoSearch(keyword), mergeOn ? fetchServerSearch() : Promise.resolve(null)];
+searchJobs.forEach(function (job, idx) {
+Promise.resolve(job).then(function (v) { slots[idx] = v; }, function () { slots[idx] = null; }).then(function () {
+pendingCount--;
+if (pendingCount === 0) finishSearch();
 });
+});
+setTimeout(function () {
+if (!searchDone && slots.some(function (s) { return s && s.length; })) {
+console.log("[本地弹幕] 搜索达 8 秒上限，先返回已有结果");
+finishSearch();
+}
+}, 8000);
+}
+
+var EPCACHE_KEY = "danmu_local_epcache_v1";
+var EPCACHE_MAX = 3;
+function loadEpCache() {
+try { return JSON.parse($persistentStore.read(EPCACHE_KEY) || "{}"); } catch (e) { return {}; }
+}
+function getLocalEpCache(key) {
+var c = loadEpCache();
+var e = (c.items || {})[key];
+if (!e || !e.data) return null;
+c.order = (c.order || []).filter(function (k) { return k !== key; });
+c.order.push(key);
+try { $persistentStore.write(JSON.stringify(c), EPCACHE_KEY); } catch (err) {}
+return e.data;
+}
+function setLocalEpCache(key, comments) {
+if (!comments || !comments.length) return;
+var c = loadEpCache();
+c.items = c.items || {};
+c.order = c.order || [];
+c.items[key] = { t: Date.now(), data: comments };
+c.order = c.order.filter(function (k) { return k !== key; });
+c.order.push(key);
+while (c.order.length > EPCACHE_MAX) { var old = c.order.shift(); delete c.items[old]; }
+try { $persistentStore.write(JSON.stringify(c), EPCACHE_KEY); } catch (err) {}
 }
 
 var mSearch = rest.match(/^\/api\/v2\/search\/episodes\?(.+)$/);
@@ -4742,6 +4787,7 @@ var t = parseFloat(f[0]) || 0;
 return { cid: i + 1, p: t.toFixed(2) + "," + (f[1] || "1") + "," + (f[2] || "16777215") + "," + (f[3] || "[bilibili]"), m: c.m, t: t};
 });
 console.log("[本地弹幕] " + srcName + "弹幕返回 " + comments.length + " 条");
+setLocalEpCache(commentCacheKey, comments);
 if (redisOn && comments.length) {
 redisSet(commentCacheKey, JSON.stringify(comments), 86400, 2500).then(function () {
 doneJSON({ errorCode: 0, success: true, errorMessage: "", count: comments.length, comments: comments});
@@ -4754,12 +4800,20 @@ console.log("[本地弹幕] 本地弹幕失败，放行: " + (e && e.message? e.
 passThrough();
 });
 };
+var localCached = null;
+try { var lc = getLocalEpCache(commentCacheKey); if (lc && lc.length) localCached = lc; } catch (e) {}
+if (localCached) {
+console.log("[本地弹幕] " + srcName + "弹幕命中本地缓存 " + localCached.length + " 条");
+doneJSON({ errorCode: 0, success: true, errorMessage: "", count: localCached.length, comments: localCached });
+return;
+}
 if (redisOn) {
 redisGet(commentCacheKey, 2000).then(function (raw) {
 var hit = null;
 if (raw) { try { var arr = JSON.parse(raw); if (arr && arr.length) hit = arr; } catch (e) {} }
 if (hit) {
 console.log("[本地弹幕] " + srcName + "弹幕命中云缓存 " + hit.length + " 条");
+setLocalEpCache(commentCacheKey, hit);
 doneJSON({ errorCode: 0, success: true, errorMessage: "", count: hit.length, comments: hit });
 return;
 }
