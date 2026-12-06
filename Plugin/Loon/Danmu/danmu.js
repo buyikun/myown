@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1206-17（2026-12-06）
+* 弹幕本地优先 · 构建 1206-18（2026-12-06）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -4183,6 +4183,9 @@ function parseFileName(fileName) {
 
 
 
+
+
+
 /* ============================================================
 * 宿主层：Loon $httpClient 网络注入 + 请求拦截 + 源路由
 * 本地源：Bilibili + 腾讯视频 + 优酷 + 爱奇艺 + 芒果TV（手机本地直取，每源 直连/代理/关闭 三段选择） -> 弹弹play 中转（海外，慢则跳过） -> 回源代取 / 放行回源
@@ -4370,8 +4373,6 @@ if (v === undefined || v === null || v === "") return dft;
 if (typeof v === "boolean") return v;
 return String(v).toLowerCase() === "true" || String(v) === "1";
 }
-var enabled = argOn(args.Enable, true);
-var markerOn = argOn(args.Marker, true);
 var mergeOn = argOn(args.MergeServer, true);
 var biliMode = srcMode(args.BiliMode, "\u5173\u95ed");
 var tencentMode = srcMode(args.TencentMode, "\u5173\u95ed");
@@ -4399,15 +4400,15 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1206-17 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1206-18 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
 else if (base && url.indexOf(base) === 0) { reqBase = base; }
 else if (url.indexOf("https://api.dandanplay.net") === 0) { reqBase = "https://api.dandanplay.net"; }
 else if (url.indexOf("http://api.dandanplay.net") === 0) { reqBase = "http://api.dandanplay.net"; }
-if (!enabled || !reqBase) {
-if (enabled) console.log("[本地弹幕] 地址未对上，放行");
+if (!reqBase) {
+console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
 return;
 }
@@ -4640,7 +4641,7 @@ __local: 1,
 source: "bilibili",
 animeId: (function () { var n = parseInt(String(a.animeId || "").replace(/\D/g, ""), 10); return n || (900000 + idx); })(),
 cleanTitle: a.animeTitle,
-animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (a.type || "\u52a8\u6f2b") + "\u3011from " + (markerOn ? "\u672c\u5730\u00b7B\u7ad9" : "bilibili"),
+animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (a.type || "\u52a8\u6f2b") + "\u3011from " + "\u672c\u5730\u00b7B\u7ad9",
 type: a.type || "tvseries",
 typeDescription: a.type || "tvseries",
 imageUrl: a.imageUrl || "",
@@ -4672,7 +4673,7 @@ __local: 1,
 source: "tencent",
 animeId: mintAnimeId(amap, a.animeId),
 cleanTitle: a.animeTitle,
-animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (normType || "\u52a8\u6f2b") + "\u3011from " + (markerOn ? "\u672c\u5730\u00b7\u817e\u8baf" : "tencent"),
+animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (normType || "\u52a8\u6f2b") + "\u3011from " + "\u672c\u5730\u00b7\u817e\u8baf",
 type: normType || "tvseries",
 typeDescription: normType || "tvseries",
 imageUrl: a.imageUrl || "",
@@ -4708,7 +4709,7 @@ source: "youku",
 animeId: mintAnimeId(amap, a.animeId),
 cleanTitle: clean,
 aliases: aliases,
-animeTitle: clean + "(" + (a.year || "N/A") + ")\u3010" + (a.type || "\u52a8\u6f2b") + "\u3011from " + (markerOn ? "\u672c\u5730\u00b7\u4f18\u9177" : "youku"),
+animeTitle: clean + "(" + (a.year || "N/A") + ")\u3010" + (a.type || "\u52a8\u6f2b") + "\u3011from " + "\u672c\u5730\u00b7\u4f18\u9177",
 type: a.type || "tvseries",
 typeDescription: a.type || "tvseries",
 imageUrl: a.imageUrl || "",
@@ -4741,7 +4742,7 @@ source: "iqiyi",
 animeId: mintAnimeId(amap, a.animeId),
 cleanTitle: a.animeTitle,
 aliases: a.aliases || [],
-animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (a.type || "\u7535\u89c6\u5267") + "\u3011from " + (markerOn ? "\u672c\u5730\u00b7\u7231\u5947\u827a" : "iqiyi"),
+animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (a.type || "\u7535\u89c6\u5267") + "\u3011from " + "\u672c\u5730\u00b7\u7231\u5947\u827a",
 type: a.type || "tvseries",
 typeDescription: a.type || "tvseries",
 imageUrl: a.imageUrl || "",
@@ -4772,7 +4773,7 @@ source: "imgo",
 animeId: mintAnimeId(amap, a.animeId),
 cleanTitle: a.animeTitle,
 aliases: a.aliases || [],
-animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (a.type || "\u7535\u89c6\u5267") + "\u3011from " + (markerOn ? "\u672c\u5730\u00b7\u8292\u679c" : "imgo"),
+animeTitle: a.animeTitle + "(" + (a.year || "N/A") + ")\u3010" + (a.type || "\u7535\u89c6\u5267") + "\u3011from " + "\u672c\u5730\u00b7\u8292\u679c",
 type: a.type || "tvseries",
 typeDescription: a.type || "tvseries",
 imageUrl: a.imageUrl || "",
@@ -4793,9 +4794,7 @@ function relaySearch(keyword, epParam) {
 var p = "/v2/search/episodes?anime=" + encodeURIComponent(keyword) + (epParam ? "&episode=" + encodeURIComponent(epParam) : "");
 return fetchRelay(encodeURIComponent(p), 8000).then(function (j) {
 if (j && j.success && j.animes && j.animes.length) {
-if (markerOn) {
 j.animes.forEach(function (a) { a.animeTitle = "\u3010\u672c\u5730\u3011" + a.animeTitle;});
-}
 return j.animes;
 }
 return null;
