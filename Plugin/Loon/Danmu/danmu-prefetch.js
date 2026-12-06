@@ -4180,9 +4180,9 @@ function parseFileName(fileName) {
 }
 
 /* ============================================================
-* 弹幕预取脚本（构建 1206-9）：作为 http-request 脚本排在主脚本之前，
-* 借播放器自己的搜索/匹配/详情请求被唤醒，读取云端队列 loon:queue，
-* 把下一集弹幕抓好存进云缓存 loon:c:，随后原样放行。主脚本只负责入队。
+* 弹幕预取脚本（构建 1206-11）：独立 cron 脚本，与主脚本互不相干，
+* 由 Loon 每 5 分钟唤醒，读取云端队列 loon:queue，
+* 把下一集弹幕抓好存进云缓存 loon:c:。主脚本只负责入队，两者只通过 Redis 队列与缓存交换数据。
 * ============================================================ */
 function b64encodeBytesP(bytes) {
 var table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
