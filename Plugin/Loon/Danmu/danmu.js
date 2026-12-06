@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1206-20（2026-12-06）
+* 弹幕本地优先 · 构建 1206-21（2026-12-06）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -741,7 +741,8 @@ function createBilibiliSource(net, options) {
     var p = [timeSec, mode, color, midHash, fontsize, ctime, pool, idStr].join(',');
     return {
       p: p,
-      m: elem.content || ''
+      m: elem.content || '',
+      like: elem.like_num || 0
     };
   }
 
@@ -3538,7 +3539,8 @@ function createIqiyiSource(net, options) {
       var formatted = contents.map(function (item) {
         return {
           p: String(parseFloat(item.showTime) || 0) + ",1," + (parseInt(item.color, 16) || 16777215) + ",[iqiyi]",
-          m: iqDecodeHtmlEntities(item.content)
+          m: iqDecodeHtmlEntities(item.content),
+          like: item.like || 0
         };
       });
       return iqSample(formatted, limit);
@@ -3865,7 +3867,7 @@ function createMangoSource(net, options) {
         var ct = 1;
         if (item && item.v2_position === 1) ct = 5;
         else if (item && item.v2_position === 2) ct = 4;
-        return { p: String((item.time || 0) / 1000) + "," + ct + "," + color + ",[imgo]", m: item.content || "" };
+        return { p: String((item.time || 0) / 1000) + "," + ct + "," + color + ",[imgo]", m: item.content || "", like: item.v2_up_count || 0 };
       });
       formatted.sort(function (a, b) { return parseFloat(a.p) - parseFloat(b.p); });
       return mgSample(formatted, limit);
@@ -4382,6 +4384,8 @@ if (typeof v === "boolean") return v;
 return String(v).toLowerCase() === "true" || String(v) === "1";
 }
 var mergeOn = argOn(args.MergeServer, false);
+var mergeSameOn = argOn(args.MergeSame, true);
+var likeOn = argOn(args.LikeBadge, true);
 var biliMode = srcMode(args.BiliMode, "\u5173\u95ed");
 var tencentMode = srcMode(args.TencentMode, "\u5173\u95ed");
 var youkuMode = srcMode(args.YoukuMode, "\u76f4\u8fde");
@@ -4408,7 +4412,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1206-20 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1206-21 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关"));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
@@ -4615,8 +4619,42 @@ function mapDanmuComments(list) {
 return (list || []).map(function (c, i) {
 var f = String(c.p || "").split(",");
 var t = parseFloat(f[0]) || 0;
-return { cid: i + 1, p: t.toFixed(2) + "," + (f[1] || "1") + "," + (f[2] || "16777215") + "," + (f[3] || "[bilibili]"), m: c.m, t: t };
+return { cid: i + 1, p: t.toFixed(2) + "," + (f[1] || "1") + "," + (f[2] || "16777215") + "," + (f[3] || "[bilibili]"), m: c.m, t: t, like: c.like || 0 };
 });
+}
+function processDanmuStyle(list) {
+var out = (list || []).map(function (c) { return { cid: c.cid, p: c.p, m: c.m, t: c.t || 0, like: c.like || 0 }; });
+if (mergeSameOn) {
+var buckets = {};
+var merged = [];
+out.forEach(function (c) {
+var msg = String(c.m || "").trim();
+var key = Math.floor((c.t || 0) / 60) + "|" + msg;
+var g = buckets[key];
+if (g) { g.count++; g.like += c.like || 0; if (c.t < g.t) { g.t = c.t; g.p = c.p; } }
+else { var e = { cid: c.cid, p: c.p, m: msg, t: c.t, like: c.like || 0, count: 1 }; buckets[key] = e; merged.push(e); }
+});
+merged.forEach(function (e) {
+if (e.count > 1) e.m = e.m + "\u200Ax\u200A" + e.count;
+var f = String(e.p || "").split(",");
+f[0] = (e.t || 0).toFixed(2);
+e.p = f.join(",");
+delete e.count;
+});
+out = merged;
+out.sort(function (a, b) { return a.t - b.t; });
+}
+if (likeOn) {
+out.forEach(function (c) {
+var like = c.like || 0;
+if (like < 5) return;
+var icon = like >= 1000 ? "\uD83D\uDD25" : "\u2661";
+var fmt = like >= 10000 ? (like / 10000).toFixed(1) + "w" : (like >= 1000 ? (like / 1000).toFixed(1) + "k" : String(like));
+c.m = c.m + "\u200A" + icon + fmt;
+});
+}
+out.forEach(function (c, i) { c.cid = i + 1; delete c.like; });
+return out;
 }
 function emitSearch(animes, sourceName, light) {
 console.log("[本地弹幕] 搜索(" + sourceName + ")命中 " + animes.length + " 条");
@@ -5048,9 +5086,10 @@ var commentCacheKey = "loon:c:" + danmuLimit + ":" + rawEp;
 var fetchLocalComments = function () {
 src.getComments(localEp).then(function (list) {
 var comments = mapDanmuComments(list);
-console.log("[本地弹幕] " + srcName + "弹幕返回 " + comments.length + " 条");
+var served = processDanmuStyle(comments);
+console.log("[本地弹幕] " + srcName + "弹幕返回 " + served.length + " 条");
 setLocalEpCache(commentCacheKey, comments);
-var respond = function () { doneJSON({ errorCode: 0, success: true, errorMessage: "", count: comments.length, comments: comments}); };
+var respond = function () { doneJSON({ errorCode: 0, success: true, errorMessage: "", count: served.length, comments: served}); };
 if (redisOn && comments.length) {
 redisSet(commentCacheKey, JSON.stringify(comments), 86400, 2500).then(respond);
 } else {
@@ -5065,7 +5104,8 @@ var localCached = null;
 try { var lc = getLocalEpCache(commentCacheKey); if (lc && lc.length) localCached = lc; } catch (e) {}
 if (localCached) {
 console.log("[本地弹幕] " + srcName + "弹幕命中本地缓存 " + localCached.length + " 条");
-doneJSON({ errorCode: 0, success: true, errorMessage: "", count: localCached.length, comments: localCached });
+var servedL = processDanmuStyle(localCached);
+doneJSON({ errorCode: 0, success: true, errorMessage: "", count: servedL.length, comments: servedL });
 return;
 }
 if (redisOn) {
@@ -5075,7 +5115,8 @@ if (raw) { try { var arr = JSON.parse(raw); if (arr && arr.length) hit = arr; } 
 if (hit) {
 console.log("[本地弹幕] " + srcName + "弹幕命中云缓存 " + hit.length + " 条");
 setLocalEpCache(commentCacheKey, hit);
-doneJSON({ errorCode: 0, success: true, errorMessage: "", count: hit.length, comments: hit });
+var servedR = processDanmuStyle(hit);
+doneJSON({ errorCode: 0, success: true, errorMessage: "", count: servedR.length, comments: servedR });
 return;
 }
 fetchLocalComments();
