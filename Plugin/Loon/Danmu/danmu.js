@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1206-5（2026-12-05）
+* 弹幕本地优先 · 构建 1206-6（2026-12-05）
 * 拦截发往所填弹幕服务地址的 search/match/comment，优先从手机本地网络直取
 * 爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩 五源弹幕（移植自 danmu_api v1.22.1），未命中放行回源。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置，示例地址为弹弹play 官方地址。
@@ -4393,7 +4393,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1206-5 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1206-6 | 脚本已触发: " + url + " | 配置地址=" + base + " 启用=" + enabled + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关"));
 if (!enabled || url.indexOf(base)!== 0) {
 if (enabled) console.log("[本地弹幕] 地址未对上，放行");
 passThrough();
@@ -4428,6 +4428,145 @@ if (!redisOn) return Promise.resolve(false);
 return redisCall("POST", "/set/" + encodeURIComponent(key) + "?EX=" + exSec, value, timeoutMs).then(function (j) {
 return !!(j && j.result === "OK");
 });
+}
+
+
+var tmdbToken = String(args.TmdbToken || "").trim();
+var PLAT_KEY = "danmu_platform_cache_v1";
+var PLAT_POS_TTL = 90 * 86400 * 1000;
+var PLAT_NEG_TTL = 7 * 86400 * 1000;
+function mapPlatName(name) {
+var s = String(name || "");
+if (/mango|芒果|hunan|湖南/i.test(s)) return "imgo";
+if (/tencent|腾讯|wetv/i.test(s)) return "tencent";
+if (/iqiyi|爱奇艺/i.test(s)) return "iqiyi";
+if (/youku|优酷/i.test(s)) return "youku";
+if (/bilibili|哔哩/i.test(s)) return "bilibili";
+return null;
+}
+function mapPlatDomain(u) {
+var s = String(u || "");
+if (/mgtv\.com/i.test(s)) return "imgo";
+if (/v\.qq\.com|wetv\.vip/i.test(s)) return "tencent";
+if (/iqiyi\.com/i.test(s)) return "iqiyi";
+if (/youku\.com/i.test(s)) return "youku";
+if (/bilibili\.com/i.test(s)) return "bilibili";
+return null;
+}
+function loadPlatCache() { try { return JSON.parse($persistentStore.read(PLAT_KEY) || "{}"); } catch (e) { return {}; } }
+function getPlatLocal(title) {
+var c = loadPlatCache();
+var e = c[title];
+if (!e) return { hit: false, key: null };
+var ttl = e.p ? PLAT_POS_TTL : PLAT_NEG_TTL;
+if (Date.now() - (e.t || 0) > ttl) return { hit: false, key: null };
+return { hit: true, key: e.p || null };
+}
+function setPlatLocal(title, key) {
+var c = loadPlatCache();
+c[title] = { p: key || "", t: Date.now() };
+var ks = Object.keys(c).sort(function (a, b) { return (c[a].t || 0) - (c[b].t || 0); });
+while (ks.length > 100) delete c[ks.shift()];
+try { $persistentStore.write(JSON.stringify(c), PLAT_KEY); } catch (e) {}
+}
+function platFetchJson(url, headers, timeoutMs) {
+return httpGetRaw(url, headers || {}, null, timeoutMs || 6000, "DIRECT").then(function (r) {
+if (r.status !== 200) return null;
+try { return JSON.parse(typeof r.data === "string" ? r.data : String(r.data || "")); } catch (e) { return null; }
+}).catch(function () { return null; });
+}
+function lookupTVmaze(title) {
+return platFetchJson("https://api.tvmaze.com/search/shows?q=" + encodeURIComponent(title), {}, 6000).then(function (arr) {
+if (!arr || !arr.length) return { strong: null, weak: null };
+var show = null;
+for (var i = 0; i < arr.length; i++) { if (arr[i].show && arr[i].show.name) { show = arr[i].show; break; } }
+if (!show) return { strong: null, weak: null };
+var strong = show.webChannel ? mapPlatName(show.webChannel.name) : null;
+var weak = show.network ? mapPlatName(show.network.name) : null;
+return { strong: strong, weak: weak };
+}).catch(function () { return { strong: null, weak: null }; });
+}
+function lookupTMDB(title, year) {
+if (!tmdbToken) return Promise.resolve({ keys: [], home: null, done: true });
+var isJwt = tmdbToken.indexOf(".") > 0;
+var auth = isJwt ? { "Authorization": "Bearer " + tmdbToken } : {};
+var keyq = isJwt ? "" : "&api_key=" + encodeURIComponent(tmdbToken);
+return platFetchJson("https://api.themoviedb.org/3/search/tv?query=" + encodeURIComponent(title) + "&language=zh-CN" + keyq, auth, 6000).then(function (s) {
+var res = (s && s.results) || [];
+if (!res.length) return { keys: [], home: null, done: true };
+var pick = res[0];
+if (year) { for (var i = 0; i < res.length; i++) { if (String(res[i].first_air_date || "").indexOf(String(year)) === 0) { pick = res[i]; break; } } }
+return platFetchJson("https://api.themoviedb.org/3/tv/" + pick.id + "?language=zh-CN" + keyq, auth, 6000).then(function (d) {
+if (!d) return { keys: [], home: null, done: true };
+var set = {};
+(d.networks || []).forEach(function (n) { var k = mapPlatName(n.name); if (k) set[k] = 1; });
+return { keys: Object.keys(set), home: mapPlatDomain(d.homepage), done: true };
+});
+}).catch(function () { return { keys: [], home: null, done: true }; });
+}
+function lookupBgm(title) {
+var ua = { "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15" };
+return platFetchJson("https://api.bgm.tv/search/subject/" + encodeURIComponent(title) + "?type=2&responseGroup=small", ua, 6000).then(function (d) {
+var items = (d && d.list) || [];
+if (!items.length) return null;
+return platFetchJson("https://api.bgm.tv/v0/subjects/" + items[0].id, ua, 6000).then(function (s) {
+if (!s || !s.infobox) return null;
+for (var i = 0; i < s.infobox.length; i++) {
+var kv = s.infobox[i];
+if (kv.key === "播放网站") {
+var v = kv.value;
+var txt = typeof v === "string" ? v : (Array.isArray(v) ? v.map(function (x) { return x.v || ""; }).join(" ") : "");
+return mapPlatName(txt);
+}
+}
+return null;
+});
+}).catch(function () { return null; });
+}
+function liveLookupPlatform(title, year, cb) {
+var st = { tvmaze: null, tmdb: null, bgm: undefined, settled: false };
+function decide() {
+if (st.settled) return;
+var allDone = st.tvmaze !== null && st.tmdb !== null && st.bgm !== undefined;
+if (st.tvmaze && st.tvmaze.strong) { st.settled = true; console.log("[本地弹幕] 平台识别(TVmaze): " + title + " -> " + st.tvmaze.strong); cb(st.tvmaze.strong, true); return; }
+if (!allDone) return;
+st.settled = true;
+var set = {};
+if (st.tvmaze && st.tvmaze.weak) set[st.tvmaze.weak] = 1;
+if (st.tmdb) (st.tmdb.keys || []).forEach(function (k) { set[k] = 1; });
+if (st.bgm) set[st.bgm] = 1;
+var keys = Object.keys(set);
+var key = null;
+if (keys.length === 1) key = keys[0];
+else if (keys.length > 1 && st.tmdb && st.tmdb.home && set[st.tmdb.home]) key = st.tmdb.home;
+else if (keys.length === 0 && st.tmdb && st.tmdb.home) key = st.tmdb.home;
+console.log("[本地弹幕] 平台识别(综合): " + title + " -> " + (key || "未识别"));
+cb(key, true);
+}
+lookupTVmaze(title).then(function (r) { st.tvmaze = r; decide(); });
+lookupTMDB(title, year).then(function (r) { st.tmdb = r; decide(); });
+lookupBgm(title).then(function (r) { st.bgm = r; decide(); });
+setTimeout(function () { if (!st.settled) { st.settled = true; console.log("[本地弹幕] 平台识别超时，按未识别处理: " + title); cb(null, false); } }, 4500);
+}
+function resolveAutoPlatform(title, year, cb) {
+var local = getPlatLocal(title);
+if (local.hit) { console.log("[本地弹幕] 平台本地缓存: " + title + " -> " + (local.key || "无")); cb(local.key); return; }
+var afterRedis = function (rkey, rhit) {
+if (rhit) { setPlatLocal(title, rkey); console.log("[本地弹幕] 平台云缓存: " + title + " -> " + (rkey || "无")); cb(rkey); return; }
+liveLookupPlatform(title, year, function (key, completed) {
+if (completed || key) {
+setPlatLocal(title, key);
+if (redisOn) redisSet("loon:p:" + title, key || "none", key ? 7776000 : 604800, 2000);
+}
+cb(key);
+});
+};
+if (redisOn) {
+redisGet("loon:p:" + title, 1500).then(function (raw) {
+if (raw === null || raw === undefined || raw === "") afterRedis(null, false);
+else afterRedis(raw === "none" ? null : raw, true);
+}).catch(function () { afterRedis(null, false); });
+} else afterRedis(null, false);
 }
 
 function emitSearch(animes, sourceName, light) {
@@ -4950,10 +5089,10 @@ collectSearches(keys, function (animes) {
 tryMatchWith(animes, function (ok) { if (!ok) next(); });
 });
 }
-if (hintKey) {
-console.log("[本地弹幕] 匹配平台提示: " + pf.preferredPlatform + " -> 先查 " + hintKey);
-attemptKeys([hintKey], function () {
-attemptKeys(ALL_KEYS.filter(function (k) { return k !== hintKey; }), function () {
+function startMatch(hk) {
+if (hk) {
+attemptKeys([hk], function () {
+attemptKeys(ALL_KEYS.filter(function (k) { return k !== hk; }), function () {
 console.log("[本地弹幕] 本地核心匹配未命中，放行回源");
 passThrough();
 });
@@ -4963,6 +5102,13 @@ attemptKeys(ALL_KEYS, function () {
 console.log("[本地弹幕] 本地核心匹配未命中，放行回源");
 passThrough();
 });
+}
+}
+if (hintKey) {
+console.log("[本地弹幕] 匹配平台提示: " + pf.preferredPlatform + " -> 先查 " + hintKey);
+startMatch(hintKey);
+} else {
+resolveAutoPlatform(title, parsed.year, function (ak) { startMatch(ak); });
 }
 return;
 }
