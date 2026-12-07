@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1207-1（2026-12-06）
+* 弹幕本地优先 · 构建 1207-2（2026-12-06）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -3888,6 +3888,9 @@ if (typeof module !== "undefined" && module.exports) { module.exports = { create
 *   normalizeTitleForMatch / matchYear / matchSeason / convertChineseNumber
 *   filterEpisodesByTitle（EPISODE_TITLE_FILTER 上游默认正则，逐字提取）
 *   filterSameEpisodeTitle / findEpisodeByNumber / matchAniAndEp 主循环
+* 本地补回（1207-2，用户批准的限定范围）：extractOrdinalNumberFromTitle 期号识别，
+*   等义于上游 ordinalOnly 模式（common-util 原函数有此支，初版移植时漏掉）；
+*   仅在 findEpisodeByNumber 严格匹配未命中时补跑一轮，电视剧流程不变。
 * 未移植（服务端层，本地命中不了时放行回源由真 danmu_api 处理）：
 *   缓存、AI 匹配、映射表、跨季顺延、平台偏好评分（SenPlayer 不传平台偏好，
 *   本地也只有 B 站一个源，platform 恒为 null，与上游同条件下的路径一致）
@@ -3974,7 +3977,7 @@ var EPISODE_TITLE_FILTER = null;
 try {
   EPISODE_TITLE_FILTER = new RegExp("^(.*?)(?:" + "(\u7279\u522b|\u60ca\u559c|\u7eb3\u51c9)?\u4f01\u5212(?!(\u4e66|\u6848|\u90e8))|\u5408\u4f19\u4eba\u624b\u8bb0|\u8d85\u524d(\u8425\u4e1a|vlog)?|\u901f\u89c8|vlog|(?<!(Chain|Chemical|Nuclear|\u8fde\u9501|\u5316\u5b66|\u6838|\u751f\u5316|\u751f\u7406|\u5e94\u6fc0))reaction|(?<!(\u5355))\u7eaf\u4eab|\u52a0\u66f4(\u7248|\u7bc7)?|\u62a2\u5148(\u770b|\u7248|\u96c6|\u7bc7)?|(?<!(\u88ab|\u4e89|\u8c01))\u62a2[\u5148\u9c9c](?!(\u4e00\u6b65|\u624b|\u653b|\u4e86|\u544a|\u8a00|\u673a|\u8bdd))|\u62a2\u9c9c|\u9884\u544a(?!(\u51fd|\u4fe1|\u4e66|\u72af))|(?<!(\u6b7b\u4ea1|\u6050\u6016|\u7075\u5f02|\u602a\u8c08))\u82b1\u7d6e(\u72ec\u5bb6)?|(?<!(\u4e00|\u76f4))\u76f4\u62cd|(\u5236\u4f5c|\u62cd\u6444|\u5e55\u540e|\u82b1\u7d6e|\u672a\u64ad|\u72ec\u5bb6|\u6f14\u5458|\u5bfc\u6f14|\u4e3b\u521b|\u6740\u9752|\u63a2\u73ed|\u6536\u5b98|\u5f00\u64ad|\u5148\u5bfc|\u5f69\u86cb|NG|\u56de\u987e|\u9ad8\u5149|\u4e2a\u4eba|\u4e3b\u521b)\u7279\u8f91|(?<!(\u884c\u52a8|\u8ba1\u5212|\u6e38\u620f|\u4efb\u52a1|\u5371\u673a|\u795e\u79d8|\u9ec4\u91d1))\u5f69\u86cb|(?<!(\u5acc\u7591\u4eba|\u8bc1\u4eba|\u5bb6\u5c5e|\u5f8b\u5e08|\u8b66\u65b9|\u51f6\u624b|\u6b7b\u8005))\u4e13\u8bbf|(?<!(\u8bc1\u4eba))\u91c7\u8bbf(?!(\u5438\u8840\u9b3c|\u9b3c))|(\u6b63\u5f0f|\u89d2\u8272|\u5148\u5bfc|\u6982\u5ff5|\u9996\u66dd|\u5b9a\u6863|\u5267\u60c5|\u52a8\u753b|\u5ba3\u4f20|\u4e3b\u9898\u66f2|\u5370\u8c61)[\\s\\.]*[Pp\uff30\uff50][Vv\uff36\uff56]|(?<!(\u9e26|\u96ea|\u7eb8|\u76f8|\u7167|\u56fe|\u540d|\u5927))\u7247\u82b1|(?<!(\u9000\u5c45|\u56de\u5f52|\u8d70\u5411|\u8f6c\u6218|\u9690\u8eab|\u85cf\u8eab|\u7684))\u5e55\u540e(?!(\u4e3b\u8c0b|\u4e3b\u4f7f|\u9ed1\u624b|\u771f\u51f6|\u73a9\u5bb6|\u8001\u677f|\u91d1\u4e3b|\u82f1\u96c4|\u529f\u81e3|\u63a8\u624b|\u5927\u4f6c|\u64cd\u7eb5|\u4ea4\u6613|\u7b56\u5212|\u535a\u5f08|BOSS|\u771f\u76f8))(\u6545\u4e8b|\u82b1\u7d6e|\u72ec\u5bb6)?|\u884d\u751f(?!(\u54c1|\u7269|\u517d))|\u756a\u5916(?!(\u5730|\u4eba))|\u76f4\u64ad(\u966a\u770b|\u56de\u987e)|\u672a\u64ad(\u7247\u6bb5)?|\u4f1a\u5458(\u4e13\u4eab|\u52a0\u957f|\u5c0a\u4eab|\u4e13\u5c5e|\u7248)?|(?<!(\u63d0\u53d6|\u5438\u6536|\u751f\u547d|\u9b54\u6cd5|\u4fee\u62a4|\u7f8e\u767d))\u7cbe\u534e|\u770b\u70b9|\u901f\u770b|\u89e3\u8bfb(?!.*(\u5bc6\u6587|\u5bc6\u7801|\u5bc6\u7535|\u7535\u62a5|\u6863\u6848|\u4e66\u4fe1|\u9057\u4e66|\u7891\u6587|\u4ee3\u7801|\u4fe1\u53f7|\u6697\u53f7|\u8baf\u606f|\u8c1c\u9898|\u4eba\u5fc3|\u5507\u8bed|\u771f\u76f8|\u8c1c\u56e2|\u68a6\u5883))|(?<!(\u6848\u60c5|\u4eba\u751f|\u6b7b\u524d|\u5386\u53f2|\u4e16\u7eaa))\u56de\u987e|\u5f71\u8bc4|\u89e3\u8bf4|(?<!(\u66f4|\u4f1a|\u80fd|\u6765|\u7684|\u6bd4|\u9002\u5408|\u64c5\u957f|\u6bd4\u8d77))\u5410\u69fd(?!.*(\u827a\u4eba|\u5f79|\u5927\u4f1a|\u62c5\u5f53))|(?<!(\u5e74\u7ec8|\u5b63\u5ea6|\u5e93\u5b58|\u8d44\u4ea7|\u7269\u8d44|\u8d22\u52a1|\u6536\u83b7|\u6218\u5229))\u76d8\u70b9|\u62cd\u6444\u82b1\u7d6e|\u5236\u4f5c\u82b1\u7d6e|\u5e55\u540e\u82b1\u7d6e|\u672a\u64ad\u82b1\u7d6e|\u72ec\u5bb6\u82b1\u7d6e|\u82b1\u7d6e\u7279\u8f91|\u5148\u5bfc\u9884\u544a|\u7ec8\u6781\u9884\u544a|\u6b63\u5f0f\u9884\u544a|\u5b98\u65b9\u9884\u544a|\u5f69\u86cb\u7247\u6bb5|\u5220\u51cf\u7247\u6bb5|\u672a\u64ad\u7247\u6bb5|\u756a\u5916\u5f69\u86cb|\u7cbe\u5f69\u7247\u6bb5|\u7cbe\u5f69\u770b\u70b9|\u7cbe\u5f69\u96c6\u9526|\u770b\u70b9\u89e3\u6790|\u770b\u70b9\u9884\u544a|NG\u955c\u5934|NG\u82b1\u7d6e|\u756a\u5916\u7bc7|\u756a\u5916\u7279\u8f91|\u5236\u4f5c\u7279\u8f91|\u62cd\u6444\u7279\u8f91|\u5e55\u540e\u7279\u8f91|\u5bfc\u6f14\u7279\u8f91|\u6f14\u5458\u7279\u8f91|\u7247\u5c3e\u66f2|(?<!(\u751f\u547d|\u751f\u6d3b|\u60c5\u611f|\u7231\u60c5|\u4e00\u6bb5|\u5c0f|\u610f\u5916))\u63d2\u66f2|\u9ad8\u5149\u56de\u987e|\u80cc\u666f\u97f3\u4e50|OST|\u97f3\u4e50MV|\u6b4c\u66f2MV|\u524d\u5b63\u56de\u987e|\u5267\u60c5\u56de\u987e|\u5f80\u671f\u56de\u987e|\u5185\u5bb9\u603b\u7ed3|\u5267\u60c5\u76d8\u70b9|\u7cbe\u9009\u5408\u96c6|\u526a\u8f91\u5408\u96c6|\u6df7\u526a\u89c6\u9891|\u72ec\u5bb6\u4e13\u8bbf|\u6f14\u5458\u8bbf\u8c08|\u5bfc\u6f14\u8bbf\u8c08|\u4e3b\u521b\u8bbf\u8c08|\u5a92\u4f53\u91c7\u8bbf|\u53d1\u5e03\u4f1a\u91c7\u8bbf|\u966a\u770b(\u8bb0)?|\u8bd5\u770b\u7248|\u77ed\u5267|\u7cbe\u7f16|(?<!(Love|Disney|One|C|Note|S\\d+|\\+|&|\\s))Plus|\u72ec\u5bb6\u7248|(?<!(\u5bfc\u6f14|\u52a0\u957f|\u5468\u5e74))\u7279\u522b\u7248(?!(\u56fe|\u753b))|\u77ed\u7247|(?<!(\u65b0\u95fb|\u7d27\u6025|\u4e34\u65f6|\u53ec\u5f00|\u7834\u574f|\u5927\u95f9|\u6f84\u6e05|\u9053\u6b49|\u65b0\u54c1|\u4ea7\u54c1|\u4e8b\u6545))\u53d1\u5e03\u4f1a|\u89e3\u5fe7\u5c40|\u8d70\u5fc3\u5c40|\u706b\u9505\u5c40|\u5dc5\u5cf0\u65f6\u523b|\u575e\u91cc\u90fd\u77e5\u9053|\u798f\u6301\u76ee\u6807\u575e\u6c11|\u798f\u5229(?!(\u9662|\u4f1a|\u4e3b\u4e49|\u8bfe))\u7bc7|(\u798f\u5229|\u52a0\u66f4|\u756a\u5916|\u5f69\u86cb|\u884d\u751f|\u7279\u522b|\u6536\u5b98|\u6e38\u620f|\u6574\u86ca|\u65e5\u5e38)\u7bc7|\u72ec\u5bb6(?!(\u8bb0\u5fc6|\u8bd5\u7231|\u62a5\u9053|\u79d8\u65b9|\u5360\u6709|\u5ba0\u7231|\u6069\u5ba0))|.{2,}(?<!(\u5e02|\u5206|\u8b66|\u603b|\u7701|\u536b|\u836f|\u653f|\u76d1|\u7ed3|\u5927|\u5f00|\u7834|\u5e03|\u50f5|\u56f0|\u9a97|\u8d4c|\u80dc|\u8d25|\u5b9a|\u4e71|\u5371|\u8ff7|\u8c1c|\u5165|\u6405|\u8bbe|\u4e2d|\u6b8b|\u5e73|\u548c|\u7ec8|\u53d8|\u5bf9|\u5b89|\u505a|\u4e66|\u753b|\u5bdf|\u52a1|\u6848|\u901a|\u4fe1|\u80b2|\u5546|\u8c61|\u6e90|\u4e1a|\u51b0|\u90ae))\u5c40(?!(\u957f|\u5ea7|\u52bf|\u9762|\u90e8|\u5185|\u5916|\u4e2d|\u9650|\u4fc3|\u6c14))|(?<!(\u91cd\u75c7|\u9694\u79bb|\u5b9e\u9a8c|\u5fc3\u7406|\u5ba1\u8baf|\u5355\u5411|\u672f\u540e))\u89c2\u5bdf\u5ba4|\u4e0a\u73ed\u90a3\u70b9\u4e8b\u513f|\u5468top|\u8d5b\u6bb5|VLOG|(?<!(\u5927\u6848|\u8981\u6848|\u5211\u4fa6|\u4fa6\u67e5|\u7834\u6848|\u6863\u6848|\u98ce\u4e91|\u5386\u53f2|\u6218\u4e89|\u63a2\u6848|\u81ea\u7136|\u4eba\u6587|\u79d1\u5b66|\u533b\u5b66|\u5730\u7406|\u5b87\u5b99|\u8d5b\u4e8b|\u4e16\u754c\u676f|\u5965\u8fd0))\u5168\u7eaa\u5f55|\u5f00\u64ad|\u5148\u5bfc|\u603b\u5ba3|\u5c55\u6f14|\u96c6\u9526|\u65c5\u884c\u65e5\u8bb0|\u7cbe\u5f69\u5206\u4eab|\u5267\u60c5\u63ed\u79d8(?!(\u8005|\u4eba))|(?:^|\u3011\\s*|\\]\\s*)(?:[SC]|SP|OP|ED|PV)\\d+(?:[\\s:\uff1a\\.\\-]|$)" + ")(.*?)$", "i");
 } catch (e) {
-  EPISODE_TITLE_FILTER = /预告|花絮|特辑|番外|访谈|幕后|先导|彩蛋|片花|集锦|回顾|解说|纯享|抢先|速看|直拍|未播|删减|精彩片段|PV|CM/i;
+  EPISODE_TITLE_FILTER = /预告|花絮|特辑|番外|访谈|幕后|先导|彩蛋|片花|集锦|回顾|解说|纯享|加更|抢先|速看|直拍|未播|删减|精彩片段|PV|CM/i;
 }
 function filterEpisodesByTitle(episodes) {
   return episodes.filter(function (episode) { return !EPISODE_TITLE_FILTER.test(episode.episodeTitle ?? episode.title ?? ""); });
@@ -3989,6 +3992,14 @@ function extractEpisodeNumberFromTitle(episodeTitle, ordinalOnly) {
   var numberMatch = episodeTitle.match(/(?:^|\s)(\d+)(?:\s|$)/);
   if (numberMatch) return parseInt(numberMatch[1], 10);
   return null;
+}
+
+// 综艺期号提取（第X期）：等义于上游 extractEpisodeNumberFromTitle 的 ordinalOnly 支。
+// 只认「期」，不碰集/话/回语义；仅供 findEpisodeByNumber 在严格匹配未命中时补跑。
+function extractOrdinalNumberFromTitle(episodeTitle) {
+  if (!episodeTitle) return null;
+  var m = episodeTitle.match(/第\s*(\d+)\s*期/);
+  return m ? parseInt(m[1], 10) : null;
 }
 
 function filterSameEpisodeTitle(filteredTmpEpisodes) {
@@ -4016,7 +4027,14 @@ function findEpisodeByNumber(filteredEpisodes, episode, targetEpisode) {
     extractedNumber = extractEpisodeNumberFromTitle(ep.episodeTitle);
     if (episode === targetEpisode && extractedNumber === targetEpisode) return ep;
   }
-  var hasExplicitEpisodeNumbers = filteredEpisodes.some(function (e) { return extractEpisodeNumberFromTitle(e.episodeTitle) !== null; });
+  // 综艺期号补跑：标题用「第X期」时严格提取器读不出，按期号再对一轮
+  // （上/下拆分同为一个期号时取列表中先出现的一条，与上游顺位一致）
+  for (i = 0; i < filteredEpisodes.length; i++) {
+    ep = filteredEpisodes[i];
+    extractedNumber = extractOrdinalNumberFromTitle(ep.episodeTitle);
+    if (episode === targetEpisode && extractedNumber === targetEpisode) return ep;
+  }
+  var hasExplicitEpisodeNumbers = filteredEpisodes.some(function (e) { return extractEpisodeNumberFromTitle(e.episodeTitle) !== null || extractOrdinalNumberFromTitle(e.episodeTitle) !== null; });
   var canUsePositionalFallback = episode !== targetEpisode || !hasExplicitEpisodeNumbers;
   if (canUsePositionalFallback) {
     if (targetEpisode > 0 && filteredEpisodes.length >= targetEpisode) {
@@ -4180,16 +4198,6 @@ function parseFileName(fileName) {
   if (beforeMatch) return { cleanFileName: beforeMatch[1] + " " + beforeMatch[2], preferredPlatform: afterAt };
   return { cleanFileName: beforeAt, preferredPlatform: afterAt };
 }
-
-
-
-
-
-
-
-
-
-
 
 /* ============================================================
 * 宿主层：Loon $httpClient 网络注入 + 请求拦截 + 源路由
@@ -4413,7 +4421,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1207-1 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1207-2 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关"));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
