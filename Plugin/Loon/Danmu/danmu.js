@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1206-21（2026-12-06）
+* 弹幕本地优先 · 构建 1206-22（2026-12-06）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -4386,6 +4386,7 @@ return String(v).toLowerCase() === "true" || String(v) === "1";
 var mergeOn = argOn(args.MergeServer, false);
 var mergeSameOn = argOn(args.MergeSame, true);
 var likeOn = argOn(args.LikeBadge, true);
+var colorOn = argOn(args.ColorMode, true);
 var biliMode = srcMode(args.BiliMode, "\u5173\u95ed");
 var tencentMode = srcMode(args.TencentMode, "\u5173\u95ed");
 var youkuMode = srcMode(args.YoukuMode, "\u76f4\u8fde");
@@ -4412,7 +4413,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1206-21 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1206-22 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关"));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
@@ -4622,6 +4623,10 @@ var t = parseFloat(f[0]) || 0;
 return { cid: i + 1, p: t.toFixed(2) + "," + (f[1] || "1") + "," + (f[2] || "16777215") + "," + (f[3] || "[bilibili]"), m: c.m, t: t, like: c.like || 0 };
 });
 }
+function lerpColorP(a, b, frac) {
+var ch = function (s) { return Math.round(((a >> s) & 255) + ((((b >> s) & 255) - ((a >> s) & 255)) * frac)); };
+return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
 function processDanmuStyle(list) {
 var out = (list || []).map(function (c) { return { cid: c.cid, p: c.p, m: c.m, t: c.t || 0, like: c.like || 0 }; });
 if (mergeSameOn) {
@@ -4651,6 +4656,16 @@ if (like < 5) return;
 var icon = like >= 1000 ? "\uD83D\uDD25" : "\u2661";
 var fmt = like >= 10000 ? (like / 10000).toFixed(1) + "w" : (like >= 1000 ? (like / 1000).toFixed(1) + "k" : String(like));
 c.m = c.m + "\u200A" + icon + fmt;
+});
+}
+if (colorOn) {
+var COLOR_POOL = [16777215, 16777215, 16777215, 16777215, 16777215, 16777215, 16777215, 16777215, 16744319, 16752762, 16774799, 9498256, 8388564, 8900346, 14204888, 16758465];
+out.forEach(function (c) {
+var f = String(c.p || "").split(",");
+if (f.length < 3 || parseInt(f[2], 10) !== 16777215) return;
+var target = COLOR_POOL[Math.floor(Math.random() * COLOR_POOL.length)];
+if (Math.random() < 0.2) target = lerpColorP(16478873, 3389695, ((c.t || 0) % 60) / 60);
+if (target !== 16777215) { f[2] = String(target); c.p = f.join(","); }
 });
 }
 out.forEach(function (c, i) { c.cid = i + 1; delete c.like; });
