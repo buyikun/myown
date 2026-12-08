@@ -1,22 +1,30 @@
 #中兴路由器
 DOMAIN,zte.home
+
 #hxd
 DOMAIN,cf.bili.rip
 DOMAIN,hxd.as174.de
+
 #1111
 DOMAIN,cf.xmsl.org
-#IrisEmby
+
+#iris
 DOMAIN-SUFFIX,irisyyds.top
 DOMAIN-SUFFIX,iris520.vip
+
 #二楼
 DOMAIN-SUFFIX,cmecloud.cn,DIRECT
 DOMAIN-SUFFIX,guangyacdn.com,DIRECT
-# misty 
+
+#misty
+
 #emos
 DOMAIN,video.emos.best
 DOMAIN,clun.top
+
 #月饼
 DOMAIN-SUFFIX,emby.my
+
 #通用反代线路
 DOMAIN,emby.buyikun.dpdns.org,DIRECT
 DOMAIN,auto.liuer.indevs.in,DIRECT
@@ -26,12 +34,15 @@ DOMAIN,fd.dirige.de5.net,DIRECT
 DOMAIN,auto.embys.dpdns.org,DIRECT
 DOMAIN,plex.2699699.xyz
 DOMAIN,www.jotaro.icu
+
 #反代
 DOMAIN,myg.rfc.280454.xyz
+
 #tmdb反代
 DOMAIN,tmdb.buyikun.dpdns.org
 DOMAIN,img.buyikun.dpdns.org
 DOMAIN,tg.buyikun.dpdns.org
+
 #弹幕
 DOMAIN,buyikun-danmu-api.ms.show
 DOMAIN,logvar.xxrmb.com
@@ -77,14 +88,14 @@ DOMAIN,xiaoer.5568.eu.org,DIRECT
 DOMAIN,xsayang.fun,DIRECT
 DOMAIN-SUFFIX,joll.cc.cd,DIRECT
 
-#embycc
+#宸澄（embycc）
 DOMAIN,embycc.wybcs.work
 
 #mygo
 DOMAIN,mygo.agagag.eu.org
 DOMAIN,mygo2.agagag.eu.org
 
-#chef
+#大厨（chef）
 DOMAIN,xn--inrt1kowsjwjkrdbt8b.ibukifuko.tech
 
 #略略略
@@ -94,20 +105,26 @@ DOMAIN,emby2.5671234.xyz
 #聚合小说
 IP-CIDR,43.139.147.103/32
 
-#iris
-# CF优选-电信推荐
+#CF优选-电信推荐
 DOMAIN,hi.irisyyds.com
-# PPFlight
+
+#PPFlight
 DOMAIN,iris-ppf.irisyyds.com
-# 4837优化
+
+#4837优化
 DOMAIN,iris4837.iris520.vip
-# 4837美国
+
+#4837美国
 DOMAIN,ak4837.iris520.vip
-# 美西反代
+
+#美西反代
 DOMAIN,byteiris.iris520.vip
-# 美西反代2
+
+#美西反代2
 DOMAIN,byte2.iris520.vip
-# 美西反代rn
+
+#美西反代rn
 DOMAIN,rn1.iris520.vip
-# 美西反代rn2
+
+#美西反代rn2
 DOMAIN,rn2.iris520.vip
