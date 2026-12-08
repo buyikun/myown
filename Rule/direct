@@ -93,3 +93,21 @@ DOMAIN,emby2.5671234.xyz
 
 #聚合小说
 IP-CIDR,43.139.147.103/32
+
+#iris
+# CF优选-电信推荐
+DOMAIN,hi.irisyyds.com
+# PPFlight
+DOMAIN,iris-ppf.irisyyds.com
+# 4837优化
+DOMAIN,iris4837.iris520.vip
+# 4837美国
+DOMAIN,ak4837.iris520.vip
+# 美西反代
+DOMAIN,byteiris.iris520.vip
+# 美西反代2
+DOMAIN,byte2.iris520.vip
+# 美西反代rn
+DOMAIN,rn1.iris520.vip
+# 美西反代rn2
+DOMAIN,rn2.iris520.vip
