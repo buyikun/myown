@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1207-2（2026-12-06）
+* 弹幕本地优先 · 构建 1208-1（2026-12-08）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -3888,9 +3888,10 @@ if (typeof module !== "undefined" && module.exports) { module.exports = { create
 *   normalizeTitleForMatch / matchYear / matchSeason / convertChineseNumber
 *   filterEpisodesByTitle（EPISODE_TITLE_FILTER 上游默认正则，逐字提取）
 *   filterSameEpisodeTitle / findEpisodeByNumber / matchAniAndEp 主循环
-* 本地补回（1207-2，用户批准的限定范围）：extractOrdinalNumberFromTitle 期号识别，
+* 本地补回（1207-2，用户批准的限定范围；1208-1 修正）：extractOrdinalNumberFromTitle 期号识别，
 *   等义于上游 ordinalOnly 模式（common-util 原函数有此支，初版移植时漏掉）；
-*   仅在 findEpisodeByNumber 严格匹配未命中时补跑一轮，电视剧流程不变。
+*   仅在 findEpisodeByNumber 严格匹配未命中时补跑一轮，电视剧流程不变；
+*   期号在列表中重复出现（一期拆上/下）时禁用期号对齐，退回顺位（媒体库按视频顺序编号）。
 * 未移植（服务端层，本地命中不了时放行回源由真 danmu_api 处理）：
 *   缓存、AI 匹配、映射表、跨季顺延、平台偏好评分（SenPlayer 不传平台偏好，
 *   本地也只有 B 站一个源，platform 恒为 null，与上游同条件下的路径一致）
@@ -4027,14 +4028,19 @@ function findEpisodeByNumber(filteredEpisodes, episode, targetEpisode) {
     extractedNumber = extractEpisodeNumberFromTitle(ep.episodeTitle);
     if (episode === targetEpisode && extractedNumber === targetEpisode) return ep;
   }
-  // 综艺期号补跑：标题用「第X期」时严格提取器读不出，按期号再对一轮
-  // （上/下拆分同为一个期号时取列表中先出现的一条，与上游顺位一致）
-  for (i = 0; i < filteredEpisodes.length; i++) {
-    ep = filteredEpisodes[i];
-    extractedNumber = extractOrdinalNumberFromTitle(ep.episodeTitle);
-    if (episode === targetEpisode && extractedNumber === targetEpisode) return ep;
+  // 综艺期号补跑：标题用「第X期」时严格提取器读不出，按期号再对一轮。
+  // 仅当列表里的期号互不重复时才启用：一期拆上/下时同一期号出现多次，
+  // 而媒体库是按视频顺序编号（第1期下 = E02），期号与集号语义错位，
+  // 此时维持原顺位逻辑（1207-2 初版无此限制，把《现在就出发》E02 错配到第2期上，1208-1 修正）。
+  var ordNums = filteredEpisodes.map(function (e) { return extractOrdinalNumberFromTitle(e.episodeTitle); });
+  var ordSeen = {}, ordDup = false;
+  ordNums.forEach(function (n) { if (n !== null) { if (ordSeen[n]) ordDup = true; ordSeen[n] = true; } });
+  if (!ordDup) {
+    for (i = 0; i < filteredEpisodes.length; i++) {
+      if (episode === targetEpisode && ordNums[i] === targetEpisode) return filteredEpisodes[i];
+    }
   }
-  var hasExplicitEpisodeNumbers = filteredEpisodes.some(function (e) { return extractEpisodeNumberFromTitle(e.episodeTitle) !== null || extractOrdinalNumberFromTitle(e.episodeTitle) !== null; });
+  var hasExplicitEpisodeNumbers = filteredEpisodes.some(function (e) { return extractEpisodeNumberFromTitle(e.episodeTitle) !== null; }) || (!ordDup && ordNums.some(function (n) { return n !== null; }));
   var canUsePositionalFallback = episode !== targetEpisode || !hasExplicitEpisodeNumbers;
   if (canUsePositionalFallback) {
     if (targetEpisode > 0 && filteredEpisodes.length >= targetEpisode) {
@@ -4198,6 +4204,7 @@ function parseFileName(fileName) {
   if (beforeMatch) return { cleanFileName: beforeMatch[1] + " " + beforeMatch[2], preferredPlatform: afterAt };
   return { cleanFileName: beforeAt, preferredPlatform: afterAt };
 }
+
 
 /* ============================================================
 * 宿主层：Loon $httpClient 网络注入 + 请求拦截 + 源路由
@@ -4421,7 +4428,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1207-2 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1208-1 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关"));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
