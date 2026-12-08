@@ -298,48 +298,63 @@ DOMAIN,rn2.iris520.vip
 
 // Rule/outdoor：境外流媒体、Plex/Emby、阅读与订阅站点
 const customRuleSourceOutdoor = `
-# XPTV
-# 海外看
+#XPTV
+
+#海外看
 DOMAIN-SUFFIX,cdn.kin6c1.com,全球加速
 DOMAIN-SUFFIX,cdn.iz8qkg.com,全球加速
 DOMAIN-SUFFIX,cdn.v82u1l.com,全球加速
 DOMAIN-SUFFIX,haiwaikan.com,全球加速
-# 欧乐影视
+
+#欧乐影视
 DOMAIN-KEYWORD,olelive,全球加速
 DOMAIN-KEYWORD,olevod,全球加速
 DOMAIN-KEYWORD,olemovienews,全球加速
 DOMAIN,www.olehdtv.com,全球加速
-# missav
+
+#missav
 DOMAIN,missav.com,全球加速
-# 独播库
+
+#独播库
 DOMAIN-KEYWORD,duboku,全球加速
 
-# emby
-# porn
+#emby
+
+#porn
 DOMAIN,pornemby.club,全球加速
 DOMAIN,misty.ltd,全球加速
-# 起点
+
+#起点
 DOMAIN-KEYWORD,test.28.al,全球加速
 
-# pilipili
+#pilipili
 # DOMAIN-KEYWORD,pilipili,全球加速
-# 纸片人
+
+#纸片人
 DOMAIN,embyplus.org,全球加速
-# cc
+
+#cc
 # DOMAIN-SUFFIX,carryz.net,全球加速
-# 星云
+
+#星云
 DOMAIN-KEYWORD,nebula-media,全球加速
-# mefun
+
+#mefun
 DOMAIN,music.mefun.org,全球加速
-#jms
+
+#JMS
 DOMAIN,mini.jmsuper.com,新加坡节点
+
 #vercel
 DOMAIN,vercel.app,美国节点
 DOMAIN,vercel.buyikun.dpdns.org,美国节点
+
 #dpdns.org
 #DOMAIN-SUFFIX,dpdns.org,美国节点
+
 #sntp
 DOMAIN,lite.cn2gias.UK,美国节点
+
 #todb
 DOMAIN,playback.theotherdb.org,新加坡节点
 
@@ -363,27 +378,31 @@ DOMAIN,features.plex.tv,美国节点
 
 #trakt
 DOMAIN-KEYWORD,trakt.tv,美国节点
+
 #imdb
 DOMAIN-KEYWORD,imdb,美国节点
+
 #tmdb
 DOMAIN-KEYWORD,tmdb,美国节点
 
-# APTV
-# iptv中国地区（含港澳台）
+#APTV
+
+#iptv中国地区（含港澳台）
 DOMAIN-KEYWORD,stream-link,美国节点
 DOMAIN,aktv.space,美国节点
-# epg
+
+#epg
 DOMAIN-KEYWORD,epg,全球加速
-# 订阅代理
+
+#订阅代理
 DOMAIN,iptv.yang-1989.xyz,全球加速
 DOMAIN,tv.iill.top,全球加速
-
 
 #zlibrary
 DOMAIN-KEYWORD,z-lib,全球加速
 DOMAIN-KEYWORD,z-library,全球加速
 
-# Reader
+#Reader（阅读）
 DOMAIN,app.koyeb.com,美国节点
 DOMAIN,www.koyeb.com,美国节点
 DOMAIN,constant-fulvia-buyikun-ff01d8b0.koyeb.app,美国节点
@@ -398,7 +417,8 @@ DOMAIN-KEYWORD,kelee.one,美国节点
 #API
 DOMAIN,api.abnt.it,全球加速
 DOMAIN,elysia.h-e.top,全球加速
-# Meta（Facebook / Instagram / WhatsApp / Threads / Meta AI）
+
+#Meta（Facebook / Instagram / WhatsApp / Threads / Meta AI）
 # 来源: https://rucu6.pages.dev/Rules/Meta.lsr (2026-11-11)
 # 统一走「全球加速」；IP 规则 mihomo 同步脚本不识别，仅在 Loon 端生效
 DOMAIN-KEYWORD,facebook,全球加速
@@ -994,7 +1014,7 @@ IP-ASN,32934,全球加速,no-resolve
 #mygo
 DOMAIN,mygo3.agagag.eu.org
 
-#cue
+#Cue（Manus）
 DOMAIN-SUFFIX,cue.im
 DOMAIN-SUFFIX,manus.im
 DOMAIN-SUFFIX,manus.ai
