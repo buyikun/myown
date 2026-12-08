@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1208-1（2026-12-08）
+* 弹幕本地优先 · 构建 1208-2（2026-12-08）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -3892,6 +3892,13 @@ if (typeof module !== "undefined" && module.exports) { module.exports = { create
 *   等义于上游 ordinalOnly 模式（common-util 原函数有此支，初版移植时漏掉）；
 *   仅在 findEpisodeByNumber 严格匹配未命中时补跑一轮，电视剧流程不变；
 *   期号在列表中重复出现（一期拆上/下）时禁用期号对齐，退回顺位（媒体库按视频顺序编号）。
+* 本地补回（1208-2，用户批准）：S00 特别篇支持，移植自上游 v1.22.2（commit c1c8f4d）：
+*   特别篇标记识别（特别篇/番外/OVA/OAD/SP/Special 后缀与【】标签）、extractSeasonNumberFromAnimeTitle、
+*   getExplicitSeasonNumber、resolveCandidateSeason、extractSeasonZeroBaseTitle；
+*   S00 严格校验（只配特别篇候选且基础剧名一致）、非 S00 请求不命中特别篇候选、
+*   hasSeasonValue/hasSeasonEpisode 区分显式 0 与无季号（原 `season && episode` 会把 0 当成无季号）。
+*   未移植 1.22.2 对 matchSeason 的整体重写（嵌入标题/标题分段），正片季号路径仍为 1.22.1 逻辑；
+*   hasSpecialSeasonLabel 的 matchAll 改等价 exec 循环（JavaScriptCore 兼容）。
 * 未移植（服务端层，本地命中不了时放行回源由真 danmu_api 处理）：
 *   缓存、AI 匹配、映射表、跨季顺延、平台偏好评分（SenPlayer 不传平台偏好，
 *   本地也只有 B 站一个源，platform 恒为 null，与上游同条件下的路径一致）
@@ -3955,7 +3962,179 @@ function matchYear(anime, queryYear) {
   return animeYear === queryYear;
 }
 
+// ===== S00 特别篇支持（上游 v1.22.2 / commit c1c8f4d，common-util.js 移植，风格适配）=====
+var SOURCE_SUFFIX_PATTERN = /(?<![A-Za-z])from\s+(?:360|vod|tmdb|douban|tencent|youku|iqiyi|imgo|bilibili1?|migu|renren|hanjutv|sohu|leshi|xigua|maiduidui|aiyifan|hongguo|dandan|bahamut|animeko|lanerc|5dm|custom|local)\s*$/i;
+var SPECIAL_SEASON_SUFFIX_PATTERN = /(?:特别篇|特別篇|番外篇?|(?<![A-Za-z])(?:OVA|OAD|SP|Specials?))\s*(?:\d{1,2}|[一二三四五六七八九十]{1,3}|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ])?$/i;
+var SPECIAL_SEASON_LABEL_PATTERN = /^(?:(?:OVA|OAD|SP|Specials?)(?:动画|篇)?|特别篇|特別篇|番外篇?)\s*(?:\d{1,2}|[一二三四五六七八九十]{1,3}|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ])?$/i;
+
+function hasSpecialSeasonLabel(text) {
+  // 上游用 String.matchAll；此处改等价 exec 循环（JavaScriptCore 兼容），语义不变
+  var re = /【([^】]+)】/g, m;
+  var s = String(text || "");
+  while ((m = re.exec(s)) !== null) {
+    if (SPECIAL_SEASON_LABEL_PATTERN.test(m[1].trim())) return true;
+  }
+  return false;
+}
+
+function stripSeasonMarkerDecorations(text) {
+  var value = String(text || "").trim();
+  var changed = true;
+  while (changed) {
+    changed = false;
+    var next = value
+      .replace(/【[^】]*】\s*from\s+\S+\s*$/i, "")
+      .replace(SOURCE_SUFFIX_PATTERN, "")
+      .replace(/\s*【[^】]*】\s*$/g, "")
+      .replace(/\s*[（(]\s*(?:(?:19|20)\d{2}|N\/A)\s*[)）]\s*$/i, "");
+    if (next !== value) {
+      value = next.trim();
+      changed = true;
+    }
+  }
+  return value;
+}
+
+function extractSeasonNumberFromAnimeTitle(animeTitle) {
+  if (!animeTitle) return { season: null, baseTitle: null, fullTitle: null };
+  // 先在原始标题上做拆分切除年份后缀，再去除非法字符
+  var match = animeTitle.match(/^(.*?)\(\d{4}\)/);
+  var rawTitleWithoutYear = match ? match[1].trim() : animeTitle.split("(")[0].trim();
+  var titleWithoutYear = stripNonTitleChars(rawTitleWithoutYear);
+
+  // 1) 明确季数标识：第X季/期/部
+  var explicitSeasonMatch = titleWithoutYear.match(/第\s*([0-9一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾]+)\s*[季期部]/);
+  if (explicitSeasonMatch) {
+    return {
+      season: convertChineseNumber(explicitSeasonMatch[1]),
+      baseTitle: titleWithoutYear.replace(explicitSeasonMatch[0], "").trim(),
+      fullTitle: titleWithoutYear
+    };
+  }
+
+  // 2) S2/Season 2
+  var seasonMatch = titleWithoutYear.match(/(?:S(?:eason)?|Season)\s*(\d+)/i);
+  if (seasonMatch) {
+    return {
+      season: parseInt(seasonMatch[1], 10),
+      baseTitle: titleWithoutYear.replace(seasonMatch[0], "").trim(),
+      fullTitle: titleWithoutYear
+    };
+  }
+
+  // 3) Part 2
+  var partMatch = titleWithoutYear.match(/Part\s*(\d+)/i);
+  if (partMatch) {
+    return {
+      season: parseInt(partMatch[1], 10),
+      baseTitle: titleWithoutYear.replace(partMatch[0], "").trim(),
+      fullTitle: titleWithoutYear
+    };
+  }
+
+  // 4) 特别篇/番外/OVA/OAD/SP/Special：统一映射为 Emby 的第 0 季。
+  var seasonMarkerText = stripSeasonMarkerDecorations(rawTitleWithoutYear);
+  var specialMatch = seasonMarkerText.match(SPECIAL_SEASON_SUFFIX_PATTERN);
+  if (specialMatch || hasSpecialSeasonLabel(animeTitle)) {
+    return {
+      season: 0,
+      baseTitle: stripNonTitleChars(seasonMarkerText.replace(SPECIAL_SEASON_SUFFIX_PATTERN, "").trim()),
+      fullTitle: titleWithoutYear
+    };
+  }
+
+  // 5) 尾部阿拉伯数字（如"某某 2" 或 "某某2"，但不超过2位）
+  var trailingNumber = titleWithoutYear.match(/(?:^|\s|[^\d])(\d{1,2})$/);
+  if (trailingNumber) {
+    var trailingSeason = parseInt(trailingNumber[1], 10);
+    // 尾部"00"等不合法的季号不视为季数标识（如"机动战士高达00"）
+    if (trailingSeason === 0) {
+      return { season: null, baseTitle: titleWithoutYear, fullTitle: titleWithoutYear };
+    }
+    return {
+      season: trailingSeason,
+      baseTitle: titleWithoutYear.slice(0, titleWithoutYear.lastIndexOf(trailingNumber[1])).trim(),
+      fullTitle: titleWithoutYear
+    };
+  }
+
+  // 6) 尾部中文数字（如"某某二"）
+  var trailingChinese = titleWithoutYear.match(/([一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾]+)$/);
+  if (trailingChinese) {
+    return {
+      season: convertChineseNumber(trailingChinese[1]),
+      baseTitle: titleWithoutYear.replace(trailingChinese[0], "").trim(),
+      fullTitle: titleWithoutYear
+    };
+  }
+
+  // 7) 罗马数字季号（如"某某Ⅲ"、"某某 Ⅳ"），仅识别 Unicode 罗马数字字符（Ⅰ-Ⅻ）
+  var romanMatch = titleWithoutYear.match(/[Ⅰ-Ⅻ]/);
+  if (romanMatch) {
+    return {
+      season: romanMatch[0].codePointAt(0) - 0x2160 + 1,
+      baseTitle: titleWithoutYear.replace(romanMatch[0], "").trim(),
+      fullTitle: titleWithoutYear
+    };
+  }
+
+  return { season: null, baseTitle: titleWithoutYear, fullTitle: titleWithoutYear };
+}
+
+function getExplicitSeasonNumber(text) {
+  if (!text) return null;
+  var match = text.match(/(?:第\s*([0-9一二三四五六七八九十百千万]+)\s*[季期部])|(?:S(?:eason)?\s*(\d+))|(?:Part\s*(\d+))/i);
+  if (match) {
+    var numStr = match[1] || match[2] || match[3];
+    if (numStr) {
+      return convertChineseNumber(numStr);
+    }
+  }
+
+  // Emby/Jellyfin 将特别篇保存为 Season 00；源站标题未必写 S00，
+  // 因此把常见特别篇后缀统一归入第 0 季。
+  if (hasSpecialSeasonLabel(text) || SPECIAL_SEASON_SUFFIX_PATTERN.test(stripSeasonMarkerDecorations(text))) {
+    return 0;
+  }
+  return null;
+}
+
+function extractSeasonZeroBaseTitle(text) {
+  var baseTitle = extractSeasonNumberFromAnimeTitle(text).baseTitle || text;
+  return normalizeTitleForMatch(
+    stripSeasonMarkerDecorations(baseTitle).replace(SPECIAL_SEASON_SUFFIX_PATTERN, "").trim()
+  );
+}
+
+function hasSeasonValue(season) {
+  return season !== null && season !== undefined;
+}
+
+function hasSeasonEpisode(season, episode) {
+  return hasSeasonValue(season) && Number.isFinite(Number(episode)) && Number(episode) > 0;
+}
+
+function resolveCandidateSeason(anime) {
+  var titles = [anime.animeTitle];
+  if (anime.aliases && Array.isArray(anime.aliases)) titles = titles.concat(anime.aliases);
+  for (var i = 0; i < titles.length; i++) {
+    var candTitle = titles[i];
+    if (!candTitle) continue;
+    var s = extractSeasonNumberFromAnimeTitle(candTitle).season;
+    if (s !== null) return s;
+  }
+  return 1;
+}
+
 function matchSeason(anime, queryTitle, season) {
+  // S00 特别篇（上游 v1.22.2 语义）：只接受明确标记为特别篇的候选，且基础剧名须一致
+  if (hasSeasonValue(season) && Number(season) === 0) {
+    var s00Info = extractSeasonNumberFromAnimeTitle(anime.animeTitle);
+    if (s00Info.season !== 0) return false;
+    return extractSeasonZeroBaseTitle(s00Info.baseTitle) === extractSeasonZeroBaseTitle(queryTitle);
+  }
+  // 非 S00 请求永不命中特别篇候选（防「某剧 SP2」被下面的数字逻辑误认成第 2 季）
+  if (hasSeasonValue(season) && getExplicitSeasonNumber(anime.animeTitle) === 0) return false;
   var m = anime.animeTitle.match(/^(.*?)\(\d{4}\)/);
   var originalTitle = m ? m[1].trim() : anime.animeTitle.split("(")[0].trim();
   var normalizedAnimeTitle = normalizeTitleForMatch(originalTitle);
@@ -4083,7 +4262,13 @@ function withEpisodeNumbers(episodes) {
 function matchAniAndEpCore(season, episode, year, animes, title) {
   var bestRes = { anime: null, episode: null, score: -9999 };
   var normalizedTitle = normalizeTitleForMatch(title);
-  var hasMultiEpisodeCandidate = !!(season && episode && animes.some(function (candidate) {
+  // S00 时「多集候选」只在特别篇候选里找（等价于上游 candidatesForRequestedSeason 的作用域），
+  // 否则正片条目的集数会把单集特别篇误判为单集候选而跳过
+  var multiPool = animes;
+  if (hasSeasonValue(season) && Number(season) === 0) {
+    multiPool = animes.filter(function (candidate) { return resolveCandidateSeason(candidate) === 0; });
+  }
+  var hasMultiEpisodeCandidate = !!(hasSeasonEpisode(season, episode) && multiPool.some(function (candidate) {
     return getMatchEpisodeCount(candidate, candidate.episodes || []) > 1;
   }));
 
@@ -4098,7 +4283,7 @@ function matchAniAndEpCore(season, episode, year, animes, title) {
     for (var ci = 0; ci < candidateTitles.length; ci++) {
       var candTitle = candidateTitles[ci];
       if (!candTitle) continue;
-      if (season && episode) {
+      if (hasSeasonEpisode(season, episode)) {
         if (normalizeTitleForMatch(candTitle).includes(normalizedTitle)) {
           if (!matchYear(anime, year)) continue;
           var tempAnime = {};
@@ -4121,7 +4306,7 @@ function matchAniAndEpCore(season, episode, year, animes, title) {
     if (hasMultiEpisodeCandidate && isSingleEpisodeMatchCandidate(anime, episodes)) continue;
 
     var matchedEpisode = null;
-    if (season && episode) {
+    if (hasSeasonEpisode(season, episode)) {
       var filtered = filterSameEpisodeTitle(filterEpisodesByTitle(episodes));
       matchedEpisode = findEpisodeByNumber(filtered, episode, episode);
     } else {
@@ -4130,9 +4315,9 @@ function matchAniAndEpCore(season, episode, year, animes, title) {
     if (!matchedEpisode) continue;
 
     var currentScore = 1;
-    var single = !!(season && episode && isSingleEpisodeMatchCandidate(anime, episodes));
+    var single = !!(hasSeasonEpisode(season, episode) && isSingleEpisodeMatchCandidate(anime, episodes));
     if (single) currentScore -= 100;
-    else if (season && episode) currentScore += 100;
+    else if (hasSeasonEpisode(season, episode)) currentScore += 100;
 
     if (currentScore > bestRes.score) {
       bestRes = { anime: anime, episode: matchedEpisode, score: currentScore };
@@ -4428,7 +4613,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1208-1 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1208-2 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关"));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
