@@ -1024,14 +1024,19 @@ DOMAIN-SUFFIX,manus.ai
 const customRuleSourceUnsure = `
 #plex
 DOMAIN,plex.20120714.xyz
+
+#iris
 #琉璃门
 DOMAIN,iris.niceduck.lol
-#yang
-DOMAIN-SUFFIX,iill.top
 #鸢尾
 DOMAIN-SUFFIX,pvq.cc
+
+#yang
+DOMAIN-SUFFIX,iill.top
+
 #nox
 DOMAIN,test.inemby.us.ci
+
 #fandai
 DOMAIN,emby.gszhou.dpdns.org
 DOMAIN,fandai.buyikun.dpdns.org
