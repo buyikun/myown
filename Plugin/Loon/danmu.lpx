@@ -9,12 +9,12 @@
 VirtBase = input,"https://danmu.127.0.0.1.sslip.io",tag=虚拟地址,desc=填进播放器的弹幕源地址。该域名解析到 127.0.0.1、后面没有服务器，请求全由插件本地答（备用域名 danmu.localtest.me）；改了这里也要把新域名加进本插件 MitM 名单
 ApiBase = input,"",tag=回源地址（选填）,desc=你自己的 danmu_api 地址：本地没中时插件替你去它那取弹幕、匹配并合并搜索结果；留空则纯本地。老用法里填的真实服务地址放这里也兼容
 MergeServer = switch,false,tag=合并回源结果（开启会变慢）,desc=搜索时把回源地址的结果一起显示（本地在前）；关闭只显示本地结果，更快；没填回源地址时此开关无作用
-IqiyiMode = select,"直连","代理","关闭",tag=爱奇艺,desc=取弹幕方式：直连走手机网络（避机房 IP 风控）；代理走下方「代理策略名」的策略组；关闭则该源不参与。以下四源同理
-YoukuMode = select,"直连","代理","关闭",tag=优酷视频,desc=同爱奇艺；优酷对机房 IP 也有风控，建议保持直连
-TencentMode = select,"关闭","直连","代理",tag=腾讯视频,desc=同爱奇艺；默认关闭，需要时打开
-MangoMode = select,"关闭","直连","代理",tag=芒果TV,desc=同爱奇艺；默认关闭，需要时打开
-BiliMode = select,"关闭","直连","代理",tag=B站弹幕,desc=同爱奇艺；港澳台限定番剧需设为代理并填策略组名；默认关闭
-ProxyPolicy = input,"",tag=代理策略名,desc=上面设为「代理」的源走这个 Loon 策略组（可解锁港澳台限定番剧）；填策略组名即可，留空回落直连
+IqiyiMode = select,"直连","代理","关闭",tag=爱奇艺,desc=取弹幕方式：直连走手机网络（避机房 IP 风控）；代理走下方「代理策略名」的策略组；关闭则该源不参与
+YoukuMode = select,"直连","代理","关闭",tag=优酷视频,desc=优酷对机房 IP 也有风控，建议保持直连
+TencentMode = select,"关闭","直连","代理",tag=腾讯视频,desc=默认关闭，需要时打开
+MangoMode = select,"关闭","直连","代理",tag=芒果TV,desc=默认关闭，需要时打开
+BiliMode = select,"关闭","直连","代理",tag=B站弹幕,desc=港澳台限定番剧需设为代理并填策略组名；默认关闭
+ProxyPolicy = input,"",tag=代理策略名,desc=填 Loon 的策略组名称
 MediaRefKey = input,"",tag=MediaRef 密钥（选填）,desc=填了之后 match 先查 mediaref.org 映射库，按 TMDB 编号直接定位各平台合集与集数（合集拆分、集号偏移都能对上），查不到自动走原流程；不填则不启用。密钥在 mediaref.org 注册申请
 TmdbToken = input,"",tag=TMDB 令牌（选填）,desc=填 TMDB 的 Read Access Token：增强播出平台自动识别；同时填了 MediaRef 密钥时可按 TMDB 编号直查映射、更快更准。不填则用 TVmaze 与 Bangumi 查询
 DanmuLimit = input,"8000",tag=弹幕条数上限,desc=每集最多返回的弹幕条数（仅本地源），默认 8000；填 0 表示不限制（内部封顶 3 万条防内存峰值）
