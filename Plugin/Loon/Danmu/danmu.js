@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1208-2（2026-12-08）
+* 弹幕本地优先 · 构建 1210-1（2026-12-10）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -4605,7 +4605,7 @@ var base = String(args.ApiBase || "").replace(/\/+$/, "");
 var virtBase = String(args.VirtBase || "https://danmu.127.0.0.1.sslip.io").replace(/\/+$/, "");
 var url = ($request && $request.url) || "";
 var danmuLimitRaw = parseInt(String(args.DanmuLimit == null ? "" : args.DanmuLimit).trim(), 10);
-var danmuLimit = (isNaN(danmuLimitRaw) || danmuLimitRaw < 0) ? 8000 : (danmuLimitRaw === 0 ? 1000000 : danmuLimitRaw);
+var danmuLimit = (isNaN(danmuLimitRaw) || danmuLimitRaw < 0) ? 8000 : (danmuLimitRaw === 0 ? 30000 : danmuLimitRaw);
 var redisBase = String(args.RedisRest || "").trim().replace(/\/+$/, "");
 var redisToken = String(args.RedisToken || "").trim();
 var redisOn = !!(redisBase && redisToken);
@@ -4613,7 +4613,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1208-2 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimit >= 1000000 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1210-1 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关"));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
@@ -5109,7 +5109,7 @@ return eps.filter(function (ep) { return parseInt(ep.episodeNumber, 10) === targ
 function doSearch(keyword, light, epParam) {
 if (epParam) { doSearchLive(keyword, light, epParam); return; }
 if (redisOn) {
-redisGet("loon:s:" + keyword, 1200).then(function (raw) {
+redisGet("loon:s:" + (light ? "a:" : "e:") + keyword, 1200).then(function (raw) {
 var hit = null;
 if (raw) { try { var arr = JSON.parse(raw); if (arr && arr.length) hit = arr; } catch (e) {} }
 if (hit) {
@@ -5171,7 +5171,7 @@ return cp;
 }
 var label = (localB ? "bilibili" : "") + (localT ? (localB ? "+tencent" : "tencent") : "") + (localY ? ((localB || localT) ? "+youku" : "youku") : "") + (localQ ? ((localB || localT || localY) ? "+iqiyi" : "iqiyi") : "") + (localM ? ((localB || localT || localY || localQ) ? "+imgo" : "imgo") : "") + (remote ? (local ? "+server" : "server") : "");
 if (redisOn && out.length && !epParam) {
-redisSet("loon:s:" + keyword, JSON.stringify(out), 600, 2000).then(function () {
+redisSet("loon:s:" + (light ? "a:" : "e:") + keyword, JSON.stringify(out), 600, 2000).then(function () {
 emitSearch(out, label || "server", light);
 });
 } else if (out.length) {
@@ -5228,10 +5228,17 @@ console.log("[本地弹幕] 搜索达 8 秒上限，先返回已有结果");
 finishSearch();
 }
 }, 8000);
+setTimeout(function () {
+if (!searchDone) {
+console.log("[本地弹幕] 搜索达 16 秒硬上限，结束等待");
+finishSearch();
+}
+}, 16000);
 }
 
 var EPCACHE_KEY = "danmu_local_epcache_v1";
 var EPCACHE_MAX = 3;
+var EPCACHE_TTL = 24 * 3600 * 1000;
 function loadEpCache() {
 try { return JSON.parse($persistentStore.read(EPCACHE_KEY) || "{}"); } catch (e) { return {}; }
 }
@@ -5239,6 +5246,12 @@ function getLocalEpCache(key) {
 var c = loadEpCache();
 var e = (c.items || {})[key];
 if (!e || !e.data) return null;
+if (!e.t || Date.now() - e.t > EPCACHE_TTL) {
+if (c.items) delete c.items[key];
+c.order = (c.order || []).filter(function (k) { return k !== key; });
+try { $persistentStore.write(JSON.stringify(c), EPCACHE_KEY); } catch (err) {}
+return null;
+}
 c.order = (c.order || []).filter(function (k) { return k !== key; });
 c.order.push(key);
 try { $persistentStore.write(JSON.stringify(c), EPCACHE_KEY); } catch (err) {}
