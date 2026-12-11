@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1211-2（2026-12-11）
+* 弹幕本地优先 · 构建 1211-3（2026-12-11）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -869,26 +869,27 @@ function createTencentSource(net, options) {
     var data=json(await net.postJson(searchUrl,req,headers)); if(!data || data.ret!==0) throw new Error('Tencent MbSearch API response: '+JSON.stringify(data));
     var rows=getRows(data,keyword), results=[], seen={}; var allowed=['电视剧','动漫','电影','纪录片','综艺','综艺节目'];
     var rejected=['花絮','彩蛋','幕后','独家','解说','特辑','探班','拍摄','制作','导演','记录','回顾','盘点','混剪','解析','抢先'];
+    var cands=[];
     for(var i=0;i<rows.length;i++) { var item=rows[i] || {}, info=item.videoInfo || {}, cid=item.doc && item.doc.id, title=clean(info.title), type=info.typeName || '';
       if(!cid || !title || !info.year || allowed.indexOf(type)<0 || type.indexOf('短剧')>=0 || info.subTitle==='全网搜' || info.playFlag===2 || (type==='电影' && rejected.some(function(w){return title.indexOf(w)>=0;}))) continue;
       var sites=(info.playSites || []).concat(info.episodeSites || []); if(sites.length && !sites.some(function(s){return s.enName==='qq';})) continue; if(seen[cid]) continue; seen[cid]=true;
-      var episodes=await getEpisodes(cid); if(!episodes.length) continue;
-      var cover=info.coverDoc || {}, tags=(cover.richTags || []).map(function(x){return x && x.text || '';}).concat(cover.tags || []), mediaType=tags.some(function(x){return String(x).indexOf('3D')>=0;})?'3D'+type:(tags.some(function(x){return String(x).indexOf('2D')>=0;})?'2D'+type:type);
-      results.push({animeId:'tx'+cid,animeTitle:title,year:Number(info.year)||null,imageUrl:info.imgUrl||'',type:mediaType,episodes:episodes.map(function(ep){return {episodeId:cid+'|'+ep.episodeId,episodeTitle:ep.episodeTitle};})});
+      cands.push({cid:cid,title:title,info:info,type:type});
     }
+    var epLists=await Promise.all(cands.map(function(c){return getEpisodes(c.cid).catch(function(){return [];});}));
+    cands.forEach(function(c,ix){ var episodes=epLists[ix]; if(!episodes.length) return;
+      var cover=c.info.coverDoc || {}, tags=(cover.richTags || []).map(function(x){return x && x.text || '';}).concat(cover.tags || []), mediaType=tags.some(function(x){return String(x).indexOf('3D')>=0;})?'3D'+c.type:(tags.some(function(x){return String(x).indexOf('2D')>=0;})?'2D'+c.type:c.type);
+      results.push({animeId:'tx'+c.cid,animeTitle:c.title,year:Number(c.info.year)||null,imageUrl:c.info.imgUrl||'',type:mediaType,episodes:episodes.map(function(ep){return {episodeId:c.cid+'|'+ep.episodeId,episodeTitle:ep.episodeTitle};})});
+    });
     return results;
   }
   async function getComments(episodeId) {
     var p=String(episodeId||'').split('|'); if(p.length!==2 || !p[0] || !p[1]) throw new Error('Invalid Tencent episodeId; expected cid|vid');
     var cid=p[0], vid=p[1];
-    var infoHeaders={ 'Content-Type':'application/json', 'Origin':'https://v.qq.com', 'Referer':'https://v.qq.com/x/cover/'+vid+'.html', 'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' };
-    var infoUrl='https://vv.video.qq.com/getinfo?vids='+encodeURIComponent(vid)+'&platform=101001&charge=0&otype=json&defn=shd&defaultfmt=auto&defnpayver=0&spsrt=1';
-    try { await net.fetchText(infoUrl,infoHeaders); } catch(e) { /* duration is optional in the original source */ }
     var base=json(await net.fetchJson('https://dm.video.qq.com/barrage/base/'+encodeURIComponent(vid),danmuHeaders));
     var index=base && base.segment_index || {}, segments=Object.keys(index).map(function(key){var x=index[key];return {url:'https://dm.video.qq.com/barrage/segment/'+encodeURIComponent(vid)+'/'+x.segment_name};});
     var comments=[];
     var segResults=new Array(segments.length);
-    for(var b=0;b<segments.length;b+=6){var jobs=[];for(var k=b;k<Math.min(b+6,segments.length);k++)(function(idx){jobs.push(net.fetchJson(segments[idx].url,danmuHeaders).then(function(d){segResults[idx]=d;}).catch(function(){segResults[idx]=null;}));})(k);await Promise.all(jobs);}
+    for(var b=0;b<segments.length;b+=12){var jobs=[];for(var k=b;k<Math.min(b+12,segments.length);k++)(function(idx){jobs.push(net.fetchJson(segments[idx].url,danmuHeaders).then(function(d){segResults[idx]=d;}).catch(function(){segResults[idx]=null;}));})(k);await Promise.all(jobs);}
     for(var i=0;i<segments.length;i++){var data=json(segResults[i]), list=data && data.barrage_list || []; for(var j=0;j<list.length;j++){var item=list[j], style={}; if(item.content_style){try{style=JSON.parse(item.content_style);}catch(e){style={};}} var color=16777215; if(style.gradient_colors && style.gradient_colors.length) color=parseInt(String(style.gradient_colors[0]).replace('#',''),16); else if(style.color && style.color!=='ffffff') color=parseInt(String(style.color).replace('#',''),16); if(!Number.isFinite(color)) color=16777215; var mode=style.position===2?5:(style.position===3?4:1), time=(Number(item.time_offset)||0)/1000; comments.push({time:time,p:time+','+mode+','+color+',[qq]',m:String(item.content||'')});}}
     comments.sort(function(a,b){return a.time-b.time;});
     if(comments.length>limit){var sampled=[]; for(var n=0;n<limit;n++) sampled.push(comments[Math.floor(n*comments.length/limit)]); comments=sampled;}
@@ -1037,9 +1038,9 @@ function createYoukuSource(net, options) {
     const maxMat = Math.floor(Number(info.duration)/60);
     async function fetchSegments(tkI) {
       const responses = new Array(maxMat + 1);
-      for (let b = 0; b <= maxMat; b += 6) {
+      for (let b = 0; b <= maxMat; b += 12) {
         const jobs = [];
-        for (let k = b; k <= Math.min(b + 5, maxMat); k++) {
+        for (let k = b; k <= Math.min(b + 11, maxMat); k++) {
           jobs.push((async (mat) => {
             const message = { ctime:Date.now(), ctype:10004, cver:'v1.0', guid:tkI.cna, mat:mat, mcount:1, pid:0, sver:'3.1.0', type:1, vid:vid };
             const encoded = base64(unescape(encodeURIComponent(JSON.stringify(message))));
@@ -3523,7 +3524,7 @@ function createIqiyiSource(net, options) {
       var segmentList = segmentResult.segmentList;
       var contents = [];
       var fulfilled = 0;
-      var batchSize = 6;
+      var batchSize = 12;
       for (var start = 0; start < segmentList.length; start += batchSize) {
         var batch = segmentList.slice(start, start + batchSize);
         var results = await Promise.all(batch.map(function (seg) {
@@ -3810,24 +3811,24 @@ function createMangoSource(net, options) {
           });
         }
       }
-      var results = [];
       var picked = raw.slice(0, 10);
-      for (var ri = 0; ri < picked.length; ri++) {
-        var anime = picked[ri];
-        var eps = [];
-        if (anime.type === "电影") {
-          var movieEp = await getMovieEpisode(anime.mediaId);
-          if (movieEp) eps = [{ episodeId: "https://www.mgtv.com/b/" + anime.mediaId + "/" + movieEp.video_id + ".html", episodeTitle: movieEp.t3 || movieEp.t1 || "正片" }];
-        } else {
-          var rawEps = await getEpisodes(anime.mediaId);
-          eps = rawEps.map(function (ep) {
-            return { episodeId: "https://www.mgtv.com/b/" + anime.mediaId + "/" + ep.video_id + ".html", episodeTitle: ((ep.t2 || "") + " " + (ep.t1 || "")).trim() };
-          });
-        }
-        if (!eps.length) continue;
-        results.push({ animeId: "mg" + anime.mediaId, animeTitle: anime.title, year: anime.year, imageUrl: anime.imageUrl, type: anime.type, episodes: eps });
-      }
-      return results;
+      var settled = await Promise.all(picked.map(async function (anime) {
+        try {
+          var eps = [];
+          if (anime.type === "电影") {
+            var movieEp = await getMovieEpisode(anime.mediaId);
+            if (movieEp) eps = [{ episodeId: "https://www.mgtv.com/b/" + anime.mediaId + "/" + movieEp.video_id + ".html", episodeTitle: movieEp.t3 || movieEp.t1 || "正片" }];
+          } else {
+            var rawEps = await getEpisodes(anime.mediaId);
+            eps = rawEps.map(function (ep) {
+              return { episodeId: "https://www.mgtv.com/b/" + anime.mediaId + "/" + ep.video_id + ".html", episodeTitle: ((ep.t2 || "") + " " + (ep.t1 || "")).trim() };
+            });
+          }
+          if (!eps.length) return null;
+          return { animeId: "mg" + anime.mediaId, animeTitle: anime.title, year: anime.year, imageUrl: anime.imageUrl, type: anime.type, episodes: eps };
+        } catch (e) { return null; }
+      }));
+      return settled.filter(Boolean);
     } catch (e) {
       console.log("[mango] 搜索出错: " + (e && e.message ? e.message : e));
       return [];
@@ -3875,7 +3876,7 @@ function createMangoSource(net, options) {
       if (!segResult.segmentList.length) return [];
       var segmentList = segResult.segmentList;
       var contents = [];
-      var batchSize = 6;
+      var batchSize = 12;
       var headers = { "Content-Type": "application/json", "User-Agent": MANGO_DANMU_UA };
       for (var start = 0; start < segmentList.length; start += batchSize) {
         var batch = segmentList.slice(start, start + batchSize);
@@ -4662,7 +4663,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1211-2 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1211-3 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关"));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
@@ -4816,12 +4817,13 @@ var res = (s && s.results) || [];
 if (!res.length) return { keys: [], home: null, tmdbId: null, done: true };
 var pick = res[0];
 if (year) { for (var i = 0; i < res.length; i++) { if (String(res[i].first_air_date || "").indexOf(String(year)) === 0) { pick = res[i]; break; } } }
-return platFetchJson("https://api.themoviedb.org/3/tv/" + pick.id + "?language=zh-CN" + keyq, auth, 6000).then(function (d) {
-if (!d) return { keys: [], home: null, tmdbId: null, done: true };
-var set = {};
-(d.networks || []).forEach(function (n) { var k = mapPlatName(n.name); if (k) set[k] = 1; });
-return { keys: Object.keys(set), home: mapPlatDomain(d.homepage), tmdbId: pick.id, done: true };
-});
+var out = { keys: [], home: null, tmdbId: pick.id, done: false };
+out.full = platFetchJson("https://api.themoviedb.org/3/tv/" + pick.id + "?language=zh-CN" + keyq, auth, 6000).then(function (d) {
+if (d) { var set = {}; (d.networks || []).forEach(function (n) { var k = mapPlatName(n.name); if (k) set[k] = 1; }); out.keys = Object.keys(set); out.home = mapPlatDomain(d.homepage); }
+out.done = true;
+return out;
+}).catch(function () { out.done = true; return out; });
+return out;
 }).catch(function () { return { keys: [], home: null, tmdbId: null, done: true }; });
 }
 function lookupBgm(title) {
@@ -4864,7 +4866,7 @@ console.log("[本地弹幕] 平台识别(综合): " + title + " -> " + (key || "
 cb(key, true);
 }
 lookupTVmaze(title).then(function (r) { st.tvmaze = r; decide(); });
-lookupTMDB(title, year).then(function (r) { st.tmdb = r; if (r && r.tmdbId) { st.tmdbPlatform = mapPlatDomain(null); } decide(); });
+lookupTMDB(title, year).then(function (r) { if (r && r.full) return r.full; return r; }).then(function (r) { st.tmdb = r; decide(); });
 lookupBgm(title).then(function (r) { st.bgm = r; decide(); });
 setTimeout(function () { if (!st.settled) { st.settled = true; console.log("[本地弹幕] 平台识别超时，按未识别处理: " + title); cb(null, false); } }, 4500);
 }
@@ -5410,7 +5412,7 @@ console.log("[本地弹幕] " + srcName + "弹幕返回 " + served.length + " �
 setLocalEpCache(commentCacheKey, comments);
 var respond = function () { doneJSON({ errorCode: 0, success: true, errorMessage: "", count: served.length, comments: served}); };
 if (redisOn && comments.length) {
-redisSet(commentCacheKey, JSON.stringify(comments), 86400, 2500).then(respond);
+Promise.race([redisSet(commentCacheKey, JSON.stringify(comments), 86400, 2500), new Promise(function (r) { setTimeout(r, 800); })]).then(respond);
 } else {
 respond();
 }
@@ -5428,7 +5430,7 @@ doneJSON({ errorCode: 0, success: true, errorMessage: "", count: servedL.length,
 return;
 }
 if (redisOn) {
-redisGet(commentCacheKey, 2000).then(function (raw) {
+redisGet(commentCacheKey, 1200).then(function (raw) {
 var hit = null;
 if (raw) { try { var arr = JSON.parse(raw); if (arr && arr.length) hit = arr; } catch (e) {} }
 if (hit) {
@@ -5509,7 +5511,7 @@ function mrNext() { if (mrSettled) return; mrSettled = true; next(); }
 setTimeout(function(){ if(!mrSettled && Date.now()-mrStarted>=9000){console.log("[本地弹幕] MediaRef 超时，回退现有流程");mrNext();}},9000);
 var isMovie = parsed.episode === null || parsed.episode === undefined;
 var mrTmdb=null; var refP = tmdbToken ? lookupTMDB(title, parsed.year).then(function(r){mrTmdb=r;return r.tmdbId?[{tmdb:{type:isMovie?"MEDIA_TYPE_MOVIE":"MEDIA_TYPE_TV",id:r.tmdbId}}]:mediaRefSearchRefs(title,parsed.year,isMovie);}) : mediaRefSearchRefs(title,parsed.year,isMovie);
-refP.then(function(refs){ if(!refs||!refs.length)return mrNext(); function tryRef(ix){ if(ix>=refs.length)return mrNext(); return mediaRefGetMedia(refs[ix],isMovie?null:parsed.season).then(function(doc){ if(!doc)return tryRef(ix+1); var order=hintKey?[hintKey]:ALL_KEYS.slice(); if(!hintKey){var auto=null;var networkCall=Promise.resolve(mrTmdb);networkCall.then(function(tr){auto=tr&&tr.keys&&tr.keys.length===1?tr.keys[0]:null;var restKeys=ALL_KEYS.filter(function(k){return k!==auto;});order=(auto?[auto]:[]).concat(restKeys);one(0);});return;} function findEp(eps,n){return findEpisodeByNumber(filterSameEpisodeTitle(filterEpisodesByTitle(eps||[])),n,n);} function one(ix){if(mrSettled)return;if(ix>=order.length)return mrNext();var k=order[ix], src=({bilibili:bili,tencent:tencent,youku:youku,iqiyi:iqiyi,imgo:mango})[k],ns=k==="imgo"?"mgtv":k;if(!src||!src.getEpisodesByCollection)return one(ix+1);var rr=resolveMR(doc,ns,parsed.season,isMovie?null:parsed.episode);if(rr.kind==="unmapped")return one(ix+1);src.getEpisodesByCollection(rr.nativeId.replace(/^ss/,"")).then(function(eps){if(mrSettled)return;if(!eps||!eps.length)return one(ix+1);if(isMovie&&!(rr.kind==="collection_only"&&eps.length===1))return one(ix+1);var ep=isMovie?eps[0]:(rr.kind==="mapped"?findEp(eps,rr.targetEpisode):findEp(eps,parsed.episode));if(rr.kind==="mapped"&&ep){var explicit=String(ep.episodeTitle||"").match(/第\s*(\d+)\s*[集期]/);if(explicit&&Number(explicit[1])!==Number(rr.targetEpisode))ep=findEp(eps,parsed.episode);}if(!ep)return one(ix+1);var stableEpisodeId=mintEpisodeId(loadIdMap(),(k==="bilibili"?"":(k==="tencent"?"tx:":k==="youku"?"yk:":k==="iqiyi"?"iq:":"mg:"))+ep.episodeId);var aid=mintAnimeId(loadAnimeIdMap(),k+":"+rr.nativeId);saveMatchCtx(stableEpisodeId,title,parsed.year,parsed.season,parsed.episode);console.log("[本地弹幕] MediaRef 命中 "+k+" "+rr.nativeId+(isMovie?" (电影)":" 第"+(rr.targetEpisode||parsed.episode)+"集"));mrSettled=true;doneJSON({errorCode:0,success:true,errorMessage:"",isMatched:true,matches:[{episodeId:stableEpisodeId,animeId:aid,animeTitle:title+"("+(parsed.year||"N/A")+")【"+(isMovie?"电影":"电视剧")+"】from 本地·"+({bilibili:"B站",tencent:"腾讯",youku:"优酷",iqiyi:"爱奇艺",imgo:"芒果"})[k],episodeTitle:ep.episodeTitle,type:"TV",typeDescription:"",shift:0,imageUrl:"",url:ep.url||""}]});}).catch(function(){one(ix+1);});} one(0); }); } tryRef(0); }).catch(function(){mrNext();});
+refP.then(function(refs){ if(!refs||!refs.length)return mrNext(); function tryRef(ix){ if(ix>=refs.length)return mrNext(); return mediaRefGetMedia(refs[ix],isMovie?null:parsed.season).then(function(doc){ if(!doc)return tryRef(ix+1); var order=hintKey?[hintKey]:ALL_KEYS.slice(); if(!hintKey){var auto=null;var networkCall=mrTmdb&&mrTmdb.full?mrTmdb.full:Promise.resolve(mrTmdb);networkCall.then(function(tr){auto=tr&&tr.keys&&tr.keys.length===1?tr.keys[0]:null;var restKeys=ALL_KEYS.filter(function(k){return k!==auto;});order=(auto?[auto]:[]).concat(restKeys);one(0);});return;} function findEp(eps,n){return findEpisodeByNumber(filterSameEpisodeTitle(filterEpisodesByTitle(eps||[])),n,n);} function one(ix){if(mrSettled)return;if(ix>=order.length)return mrNext();var k=order[ix], src=({bilibili:bili,tencent:tencent,youku:youku,iqiyi:iqiyi,imgo:mango})[k],ns=k==="imgo"?"mgtv":k;if(!src||!src.getEpisodesByCollection)return one(ix+1);var rr=resolveMR(doc,ns,parsed.season,isMovie?null:parsed.episode);if(rr.kind==="unmapped")return one(ix+1);src.getEpisodesByCollection(rr.nativeId.replace(/^ss/,"")).then(function(eps){if(mrSettled)return;if(!eps||!eps.length)return one(ix+1);if(isMovie&&!(rr.kind==="collection_only"&&eps.length===1))return one(ix+1);var ep=isMovie?eps[0]:(rr.kind==="mapped"?findEp(eps,rr.targetEpisode):findEp(eps,parsed.episode));if(rr.kind==="mapped"&&ep){var explicit=String(ep.episodeTitle||"").match(/第\s*(\d+)\s*[集期]/);if(explicit&&Number(explicit[1])!==Number(rr.targetEpisode))ep=findEp(eps,parsed.episode);}if(!ep)return one(ix+1);var stableEpisodeId=mintEpisodeId(loadIdMap(),(k==="bilibili"?"":(k==="tencent"?"tx:":k==="youku"?"yk:":k==="iqiyi"?"iq:":"mg:"))+ep.episodeId);var aid=mintAnimeId(loadAnimeIdMap(),k+":"+rr.nativeId);saveMatchCtx(stableEpisodeId,title,parsed.year,parsed.season,parsed.episode);console.log("[本地弹幕] MediaRef 命中 "+k+" "+rr.nativeId+(isMovie?" (电影)":" 第"+(rr.targetEpisode||parsed.episode)+"集"));mrSettled=true;doneJSON({errorCode:0,success:true,errorMessage:"",isMatched:true,matches:[{episodeId:stableEpisodeId,animeId:aid,animeTitle:title+"("+(parsed.year||"N/A")+")【"+(isMovie?"电影":"电视剧")+"】from 本地·"+({bilibili:"B站",tencent:"腾讯",youku:"优酷",iqiyi:"爱奇艺",imgo:"芒果"})[k],episodeTitle:ep.episodeTitle,type:"TV",typeDescription:"",shift:0,imageUrl:"",url:ep.url||""}]});}).catch(function(){one(ix+1);});} one(0); }); } tryRef(0); }).catch(function(){mrNext();});
 }
 function relayMatch() {
 if (!serverBase) { console.log("[本地弹幕] 本地未命中且无回源，返回未匹配"); doneJSON({ errorCode: 0, success: true, errorMessage: "", isMatched: false, matches: [] }); return; }
