@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1211-3（2026-12-11）
+* 弹幕本地优先 · 构建 1211-4（2026-12-11）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -769,7 +769,7 @@ function createBilibiliSource(net, options) {
           segUrls.push(u);
         }
 
-        var BATCH_SIZE = 6;
+        var BATCH_SIZE = 12;
         var allComments = [];
         var idx = 0;
 
@@ -889,7 +889,7 @@ function createTencentSource(net, options) {
     var index=base && base.segment_index || {}, segments=Object.keys(index).map(function(key){var x=index[key];return {url:'https://dm.video.qq.com/barrage/segment/'+encodeURIComponent(vid)+'/'+x.segment_name};});
     var comments=[];
     var segResults=new Array(segments.length);
-    for(var b=0;b<segments.length;b+=12){var jobs=[];for(var k=b;k<Math.min(b+12,segments.length);k++)(function(idx){jobs.push(net.fetchJson(segments[idx].url,danmuHeaders).then(function(d){segResults[idx]=d;}).catch(function(){segResults[idx]=null;}));})(k);await Promise.all(jobs);}
+    for(var b=0;b<segments.length;b+=24){var jobs=[];for(var k=b;k<Math.min(b+24,segments.length);k++)(function(idx){jobs.push(net.fetchJson(segments[idx].url,danmuHeaders).then(function(d){segResults[idx]=d;}).catch(function(){segResults[idx]=null;}));})(k);await Promise.all(jobs);}
     for(var i=0;i<segments.length;i++){var data=json(segResults[i]), list=data && data.barrage_list || []; for(var j=0;j<list.length;j++){var item=list[j], style={}; if(item.content_style){try{style=JSON.parse(item.content_style);}catch(e){style={};}} var color=16777215; if(style.gradient_colors && style.gradient_colors.length) color=parseInt(String(style.gradient_colors[0]).replace('#',''),16); else if(style.color && style.color!=='ffffff') color=parseInt(String(style.color).replace('#',''),16); if(!Number.isFinite(color)) color=16777215; var mode=style.position===2?5:(style.position===3?4:1), time=(Number(item.time_offset)||0)/1000; comments.push({time:time,p:time+','+mode+','+color+',[qq]',m:String(item.content||'')});}}
     comments.sort(function(a,b){return a.time-b.time;});
     if(comments.length>limit){var sampled=[]; for(var n=0;n<limit;n++) sampled.push(comments[Math.floor(n*comments.length/limit)]); comments=sampled;}
@@ -3524,7 +3524,7 @@ function createIqiyiSource(net, options) {
       var segmentList = segmentResult.segmentList;
       var contents = [];
       var fulfilled = 0;
-      var batchSize = 12;
+      var batchSize = 24;
       for (var start = 0; start < segmentList.length; start += batchSize) {
         var batch = segmentList.slice(start, start + batchSize);
         var results = await Promise.all(batch.map(function (seg) {
@@ -3876,7 +3876,7 @@ function createMangoSource(net, options) {
       if (!segResult.segmentList.length) return [];
       var segmentList = segResult.segmentList;
       var contents = [];
-      var batchSize = 12;
+      var batchSize = 24;
       var headers = { "Content-Type": "application/json", "User-Agent": MANGO_DANMU_UA };
       for (var start = 0; start < segmentList.length; start += batchSize) {
         var batch = segmentList.slice(start, start + batchSize);
@@ -4663,7 +4663,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1211-3 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1211-4 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关"));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
