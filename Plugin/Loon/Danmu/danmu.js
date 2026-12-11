@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1211-5（2026-12-11）
+* 弹幕本地优先 · 构建 1211-6（2026-12-11）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -4663,7 +4663,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1211-5 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1211-6 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关"));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
@@ -4807,7 +4807,15 @@ var weak = show.network ? mapPlatName(show.network.name) : null;
 return { strong: strong, weak: weak };
 }).catch(function () { return { strong: null, weak: null }; });
 }
+var tmdbMemo = {};
 function lookupTMDB(title, year) {
+var memoKey = title + "|" + (year || "");
+if (tmdbMemo[memoKey]) return tmdbMemo[memoKey];
+var p = lookupTMDBRaw(title, year);
+tmdbMemo[memoKey] = p;
+return p;
+}
+function lookupTMDBRaw(title, year) {
 if (!tmdbToken) return Promise.resolve({ keys: [], home: null, tmdbId: null, done: true });
 var isJwt = tmdbToken.indexOf(".") > 0;
 var auth = isJwt ? { "Authorization": "Bearer " + tmdbToken } : {};
@@ -5585,7 +5593,7 @@ attemptKeys(ALL_KEYS.filter(function (k) { return k !== hk; }), matchMiss);
 attemptKeys(ALL_KEYS, matchMiss);
 }
 }
-if (mediaRefKey) { mediaRefMatchThen(function(){ if (hintKey) { console.log("[本地弹幕] MediaRef 未命中，回退现有流程"); startMatch(hintKey); } else { resolveAutoPlatform(title, parsed.year, function (ak) { startMatch(ak); }); } });
+if (mediaRefKey) { var platP = hintKey ? null : new Promise(function (res) { try { resolveAutoPlatform(title, parsed.year, function (ak) { res(ak); }); } catch (e) { res(null); } }); mediaRefMatchThen(function(){ if (hintKey) { console.log("[本地弹幕] MediaRef 未命中，回退现有流程"); startMatch(hintKey); } else { platP.then(function (ak) { startMatch(ak); }); } });
 } else if (hintKey) {
 console.log("[本地弹幕] 匹配平台提示: " + pf.preferredPlatform + " -> 先查 " + hintKey);
 startMatch(hintKey);
