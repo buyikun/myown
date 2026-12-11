@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1211-4（2026-12-11）
+* 弹幕本地优先 · 构建 1211-5（2026-12-11）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -1038,9 +1038,9 @@ function createYoukuSource(net, options) {
     const maxMat = Math.floor(Number(info.duration)/60);
     async function fetchSegments(tkI) {
       const responses = new Array(maxMat + 1);
-      for (let b = 0; b <= maxMat; b += 12) {
+      for (let b = 0; b <= maxMat; b += 8) {
         const jobs = [];
-        for (let k = b; k <= Math.min(b + 11, maxMat); k++) {
+        for (let k = b; k <= Math.min(b + 7, maxMat); k++) {
           jobs.push((async (mat) => {
             const message = { ctime:Date.now(), ctype:10004, cver:'v1.0', guid:tkI.cna, mat:mat, mcount:1, pid:0, sver:'3.1.0', type:1, vid:vid };
             const encoded = base64(unescape(encodeURIComponent(JSON.stringify(message))));
@@ -4663,7 +4663,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1211-4 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1211-5 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关"));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
