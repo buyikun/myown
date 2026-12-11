@@ -1,5 +1,5 @@
 #!name = 弹幕本地优先
-#!desc = （构建 1211-1）插件用本地网络从爱优腾芒B直取弹幕，避开机房 IP 风控（爱奇艺、优酷已知）；通过匹配来源平台，提升速度且减少请求。本地无结果时通过下方「回源地址」（选填，你自己的 danmu_api）代取。MitM 只含两个虚拟域名；想mitm自己的弹幕api，需在「回源地址」里填同一地址。\n【简单帮助】\n1. 将 https://danmu.127.0.0.1.sslip.io 填到 SenPlayer 的弹幕源\n2. 将自建 danmu_api 填到「回源地址」（可选）
+#!desc = （构建 1211-2）插件用本地网络从爱优腾芒B直取弹幕，避开机房 IP 风控（爱奇艺、优酷已知）；通过匹配来源平台，提升速度且减少请求。本地无结果时通过下方「回源地址」（选填，你自己的 danmu_api）代取。MitM 只含两个虚拟域名；想mitm自己的弹幕api，需在「回源地址」里填同一地址。\n【简单帮助】\n1. 将 https://danmu.127.0.0.1.sslip.io 填到 SenPlayer 的弹幕源\n2. 将自建 danmu_api 填到「回源地址」（可选）
 #!author = buyikun
 #!homepage = https://github.com/buyikun/myown/blob/main/Plugin/Loon/Danmu/README.md
 #!icon = https://raw.githubusercontent.com/buyikun/myown/main/icon/Danmu.png
@@ -25,7 +25,7 @@ RedisRest = input,"",tag=云缓存地址（选填）,desc=Upstash Redis 的 REST
 RedisToken = input,"",tag=云缓存令牌（选填）,desc=Upstash Redis 的读写令牌
 
 [Script]
-http-request ^https?:\/\/.+?\/api\/v2\/(search\/(episodes|anime)|match|comment\/.+|bangumi\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,requires-body=true,timeout=60,argument=[{VirtBase},{ApiBase},{MergeServer},{IqiyiMode},{YoukuMode},{TencentMode},{MangoMode},{BiliMode},{ProxyPolicy},{DanmuLimit},{RedisRest},{RedisToken},{TmdbToken},{MergeSame},{LikeBadge},{ColorMode},{MediaRefKey}],tag=弹幕本地优先 1211-1
+http-request ^https?:\/\/.+?\/api\/v2\/(search\/(episodes|anime)|match|comment\/.+|bangumi\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,requires-body=true,timeout=60,argument=[{VirtBase},{ApiBase},{MergeServer},{IqiyiMode},{YoukuMode},{TencentMode},{MangoMode},{BiliMode},{ProxyPolicy},{DanmuLimit},{RedisRest},{RedisToken},{TmdbToken},{MergeSame},{LikeBadge},{ColorMode},{MediaRefKey}],tag=弹幕本地优先 1211-2
 
 [Mitm]
 hostname = danmu.127.0.0.1.sslip.io, danmu.localtest.me
