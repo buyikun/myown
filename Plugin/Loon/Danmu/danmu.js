@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1213-12（2026-12-13）
+* 弹幕本地优先 · 构建 1213-13（2026-12-13）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -4707,7 +4707,7 @@ console.log("[本地弹幕] B站捕获诊断: " + url.split("?")[0] + " | cookie
 $done({});
 return;
 }
-console.log("[本地弹幕] 构建 1213-12 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + danmuLimit + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关") + " B站凭据=" + ((function(){try{var _c=$persistentStore.read("danmu_bili_cookie_v1"),_a=$persistentStore.read("danmu_bili_access_key_v1");return _c&&_a?"cookie+access_key":_c?"cookie":_a?"access_key":"无";}catch(e){return "无";}})()));
+console.log("[本地弹幕] 构建 1213-13 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + danmuLimit + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关") + " B站凭据=" + ((function(){try{var _c=$persistentStore.read("danmu_bili_cookie_v1"),_a=$persistentStore.read("danmu_bili_access_key_v1");return _c&&_a?"cookie+access_key":_c?"cookie":_a?"access_key":"无";}catch(e){return "无";}})()));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
@@ -4958,7 +4958,7 @@ var ch = function (s) { return Math.round(((a >> s) & 255) + ((((b >> s) & 255) 
 return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }
 function processDanmuStyle(list) {
-var out = (list || []).map(function (c) { return { cid: c.cid, p: c.p, m: c.m, t: c.t || 0, like: c.like || 0 }; });
+var out = list || [];
 if (mergeSameOn) {
 var buckets = {};
 var merged = [];
@@ -5367,7 +5367,7 @@ finishSearch();
 }
 
 var EPCACHE_KEY = "danmu_local_epcache_v1";
-var EPCACHE_MAX = 3;
+var EPCACHE_MAX = 1;
 var EPCACHE_TTL = 24 * 3600 * 1000;
 function loadEpCache() {
 try { return JSON.parse($persistentStore.read(EPCACHE_KEY) || "{}"); } catch (e) { return {}; }
@@ -5461,12 +5461,14 @@ else emptyComments();
 return;
 }
 }
-var served = processDanmuStyle(comments);
-console.log("[本地弹幕] " + srcName + "弹幕返回 " + served.length + " 条" + (srcName === "B站" ? "（凭据: " + (biliCookie && biliAccessKey ? "cookie+access_key" : biliCookie ? "cookie" : biliAccessKey ? "access_key" : "无") + "）" : ""));
 setLocalEpCache(commentCacheKey, comments);
+var cloudJson = (redisOn && comments.length) ? JSON.stringify(comments) : null;
+var served = processDanmuStyle(comments);
+comments = null; list = null;
+console.log("[本地弹幕] " + srcName + "弹幕返回 " + served.length + " 条" + (srcName === "B站" ? "（凭据: " + (biliCookie && biliAccessKey ? "cookie+access_key" : biliCookie ? "cookie" : biliAccessKey ? "access_key" : "无") + "）" : ""));
 var respond = function () { doneJSON({ errorCode: 0, success: true, errorMessage: "", count: served.length, comments: served}); };
-if (redisOn && comments.length) {
-Promise.race([redisSet(commentCacheKey, JSON.stringify(comments), 86400, 2500), new Promise(function (r) { setTimeout(r, 800); })]).then(respond);
+if (cloudJson) {
+Promise.race([redisSet(commentCacheKey, cloudJson, 86400, 2500), new Promise(function (r) { setTimeout(r, 800); })]).then(respond);
 } else {
 respond();
 }
@@ -5604,13 +5606,11 @@ Promise.resolve(SEARCHERS[k](title)).then(function (r) { res[ix] = r; doneFlags[
 setTimeout(function () { if (!settled) { console.log("[本地弹幕] 匹配 10 秒到时，结束本轮搜索"); finish(); } }, 10000);
 }
 function tryMatchWith(animes, cb) {
-var cleanAnimes = (animes || []).map(function (a) {
-var c = {};
-for (var k in a) c[k] = a[k];
-c.animeTitle = a.cleanTitle || String(a.animeTitle || "");
-return c;
-});
+var cleanAnimes = animes || [];
+var savedTitles = cleanAnimes.map(function (a) { var t = a.animeTitle; a.animeTitle = a.cleanTitle || String(a.animeTitle || ""); return t; });
 var res = matchAniAndEpCore(parsed.season, parsed.episode, parsed.year, cleanAnimes, title);
+cleanAnimes.forEach(function (a, i) { a.animeTitle = savedTitles[i]; });
+savedTitles = null;
 if (!res) { cb(false); return; }
 var hit = res.anime, ep = res.episode;
 console.log("[本地弹幕] 本地匹配(danmu_api逻辑): " + hit.animeTitle + " -> " + ep.episodeTitle);
