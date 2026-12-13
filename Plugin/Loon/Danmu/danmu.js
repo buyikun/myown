@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1213-13（2026-12-13）
+* 弹幕本地优先 · 构建 1213-14（2026-12-13）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -748,6 +748,7 @@ function createBilibiliSource(net, options) {
   }
 
   function uniformSample(list, maxCount) {
+    console.log('[本地弹幕] B站原始弹幕 ' + list.length + ' 条' + (list.length > maxCount ? '，采样保留 ' + maxCount + ' 条' : ''));
     if (list.length <= maxCount) return list;
     var sampled = new Array(maxCount);
     var step = list.length / maxCount;
@@ -4663,7 +4664,8 @@ function policyFor(mode) { return mode === "\u4ee3\u7406" ? proxyPolicy : "DIREC
 var base = String(args.ApiBase || "").replace(/\/+$/, "");
 var virtBase = String(args.VirtBase || "https://danmu.127.0.0.1.sslip.io").replace(/\/+$/, "");
 var url = ($request && $request.url) || "";
-var danmuLimit = 8000;
+var danmuLimitRaw = parseInt(args.DanmuLimit, 10); if (isNaN(danmuLimitRaw) || danmuLimitRaw < 0) danmuLimitRaw = 8000;
+var danmuLimit = danmuLimitRaw === 0 ? Infinity : danmuLimitRaw;
 var redisBase = String(args.RedisRest || "").trim().replace(/\/+$/, "");
 var redisToken = String(args.RedisToken || "").trim();
 var redisOn = !!(redisBase && redisToken);
@@ -4707,7 +4709,7 @@ console.log("[本地弹幕] B站捕获诊断: " + url.split("?")[0] + " | cookie
 $done({});
 return;
 }
-console.log("[本地弹幕] 构建 1213-13 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + danmuLimit + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关") + " B站凭据=" + ((function(){try{var _c=$persistentStore.read("danmu_bili_cookie_v1"),_a=$persistentStore.read("danmu_bili_access_key_v1");return _c&&_a?"cookie+access_key":_c?"cookie":_a?"access_key":"无";}catch(e){return "无";}})()));
+console.log("[本地弹幕] 构建 1213-14 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimitRaw) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关") + " B站凭据=" + ((function(){try{var _c=$persistentStore.read("danmu_bili_cookie_v1"),_a=$persistentStore.read("danmu_bili_access_key_v1");return _c&&_a?"cookie+access_key":_c?"cookie":_a?"access_key":"无";}catch(e){return "无";}})()));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
@@ -5440,7 +5442,7 @@ else if (localEp.indexOf("iq:") === 0) { src = iqiyi; localEp = localEp.slice(3)
 else if (localEp.indexOf("mg:") === 0) { src = mango; localEp = localEp.slice(3); srcName = "芒果"; }
 else if (localEp.indexOf("|") > 0) { src = tencent; srcName = "腾讯"; }
 if (!src) { if (reqIsVirtual) emptyComments(); else passThrough(); return; }
-var commentCacheKey = "loon:c:" + danmuLimit + ":" + rawEp;
+var commentCacheKey = "loon:c:" + danmuLimitRaw + ":" + rawEp;
 var fetchLocalComments = function () {
 src.getComments(localEp).then(function (list) {
 var comments = mapDanmuComments(list);
