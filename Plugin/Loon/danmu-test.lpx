@@ -16,7 +16,7 @@ MangoMode = select,"关闭","直连","代理",tag=芒果TV,desc=默认关闭，�
 BiliMode = select,"关闭","直连","代理",tag=B站弹幕,desc=港澳台限定番剧需设为代理并填策略组名；默认关闭
 BiliCookieCapture = switch,false,tag=捕获B站Cookie,desc=默认关。打开后在 Safari 登录 bilibili.com 并打开首页，插件把网页请求里的 cookie 存到手机本地（不上传），之后 B站弹幕请求自动携带；收到捕获通知后关掉此开关即可，不解密 B站 App 流量
 ProxyPolicy = input,"",tag=代理策略名,desc=填 Loon 的策略组名称；不加默认直连
-MediaRefKey = input,"",tag=MediaRef 密钥（选填）,desc=选填，默认留空不启用。填了只用 mediaref.org 映射库识别播出平台（先查那一家），集号仍按标题匹配，不用映射换算：好处是平台认得更准、少搜几家；坏处是多一次请求，映射平台错了会先查错一家再展开其余源，库里没有的剧白查一圈。密钥在 mediaref.org 注册申请
+MediaRefKey = input,"",tag=MediaRef 密钥（选填）,desc=选填。填了之后匹配逻辑：先用 mediaref.org 识别播出平台，只查那一家；识别不到再靠 TVmaze/TMDB/Bangumi 三家认平台；还认不出就五家全查。集号始终按标题匹配。密钥在 mediaref.org 申请
 TmdbToken = input,"",tag=TMDB 令牌（选填）,desc=填 TMDB 的 Read Access Token：增强播出平台自动识别。不填则用 TVmaze 与 Bangumi 查询
 DanmuLimit = input,"8000",tag=弹幕上限,desc=每集最多保留的弹幕条数，超量等间隔采样；填 0 不限制。内存参考：8000 条加工峰值约几 MB；15000 条以上峰值明显上升；30000 条或填 0 遇热门集可能多吃 10MB 以上，插件多、Loon 隧道内存已高（如 35M）的设备可能爆内存导致反复重连，建议不超过 12000
 MergeSame = switch,true,tag=合并相同弹幕,desc=一分钟内文字相同的弹幕合并为一条并显示 x N（规则同 danmu_api），默认开
