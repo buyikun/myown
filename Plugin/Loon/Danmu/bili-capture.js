@@ -8,7 +8,7 @@ var h = ($request && $request.headers) || {}, ck = "", hnames = [];
 for (var k in h) { hnames.push(String(k).toLowerCase()); if (String(k).toLowerCase() === "cookie") ck = String(h[k] || ""); }
 var fields = ck ? ck.split(";").map(function (p) { return p.split("=")[0].trim(); }).filter(Boolean) : [];
 var ak = (url.match(/[?&]access_key=([^&]+)/) || [])[1] || "";
-var hasCk = ck && (ck.indexOf("SESSDATA=") >= 0 || ck.indexOf("bili_jct=") >= 0 || ck.indexOf("DedeUserID=") >= 0);
+var hasCk = ck && ck.indexOf("SESSDATA=") >= 0;
 if (hasCk) { try { $persistentStore.write(ck, "danmu_bili_cookie_v1"); } catch (e) {} }
 if (ak) { try { $persistentStore.write(ak, "danmu_bili_access_key_v1"); } catch (e) {} }
 if (hasCk || ak) {
