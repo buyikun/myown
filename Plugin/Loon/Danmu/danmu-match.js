@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1213-14（2026-12-13）
+* 弹幕本地优先 · 构建 1213-15（2026-12-13）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -2808,43 +2808,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-// B站 cookie 捕获（开关控制）：MitM B站 App 域名，开关开时存登录凭据到本地，供 B站弹幕请求携带
-if (/^https:\/\/(www\.bilibili\.com|app\.bilibili\.com|grpc\.biliapi\.net)\//.test(url)) {
-if (argOn(args.BiliCookieCapture, false)) {
-var _h = ($request && $request.headers) || {}, _ck = "", _hnames = [];
-for (var _k in _h) { _hnames.push(String(_k).toLowerCase()); if (String(_k).toLowerCase() === "cookie") _ck = String(_h[_k] || ""); }
-var _fields = _ck ? _ck.split(";").map(function (p) { return p.split("=")[0].trim(); }).filter(Boolean) : [];
-var _ak = (url.match(/[?&]access_key=([^&]+)/) || [])[1] || "";
-var _saved = false;
-if (_ck && (_ck.indexOf("SESSDATA=") >= 0 || _ck.indexOf("bili_jct=") >= 0 || _ck.indexOf("DedeUserID=") >= 0)) {
-var _old = ""; try { _old = $persistentStore.read("danmu_bili_cookie_v1") || ""; } catch (e) {}
-if (_old !== _ck) { try { $persistentStore.write(_ck, "danmu_bili_cookie_v1"); } catch (e) {} _saved = true; }
-}
-if (_ak) {
-var _oldAk = ""; try { _oldAk = $persistentStore.read("danmu_bili_access_key_v1") || ""; } catch (e) {}
-if (_oldAk !== _ak) { try { $persistentStore.write(_ak, "danmu_bili_access_key_v1"); } catch (e) {} _saved = true; }
-}
-var _hit = _saved || _ak || (_ck && (_ck.indexOf("SESSDATA=") >= 0 || _ck.indexOf("bili_jct=") >= 0 || _ck.indexOf("DedeUserID=") >= 0));
-if (_hit) {
-var _lastN = 0; try { _lastN = Number($persistentStore.read("danmu_bili_capture_notify_t") || 0); } catch (e) {}
-if (Date.now() - _lastN > 60000) {
-try { $persistentStore.write(String(Date.now()), "danmu_bili_capture_notify_t"); } catch (e) {}
-console.log("[本地弹幕] B站凭据捕获成功: " + (_ck ? "cookie(" + _fields.join(",") + ")" : "无cookie") + (_ak ? " + access_key" : "") + "，已存本地");
-try { $notification.post("弹幕本地优先", "B站凭据捕获成功", (_ck ? "cookie" : "") + (_ak ? " access_key" : "") + " 已存本地，可关捕获开关"); } catch (e) {}
-}
-} else {
-// 没抓到时打诊断日志（只打字段名不打值），60 秒节流防刷屏
-var _last = 0; try { _last = Number($persistentStore.read("danmu_bili_capture_diag_t") || 0); } catch (e) {}
-if (Date.now() - _last > 60000) {
-try { $persistentStore.write(String(Date.now()), "danmu_bili_capture_diag_t"); } catch (e) {}
-console.log("[本地弹幕] B站捕获诊断: " + url.split("?")[0] + " | cookie字段: " + (_fields.join(",") || "无") + " | 请求头: " + _hnames.join(","));
-}
-}
-}
-$done({});
-return;
-}
-console.log("[本地弹幕] 构建 1213-14 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimitRaw) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关") + " B站凭据=" + ((function(){try{var _c=$persistentStore.read("danmu_bili_cookie_v1"),_a=$persistentStore.read("danmu_bili_access_key_v1");return _c&&_a?"cookie+access_key":_c?"cookie":_a?"access_key":"无";}catch(e){return "无";}})()));
+console.log("[本地弹幕] 构建 1213-15 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimitRaw) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关") + " B站凭据=" + ((function(){try{var _c=$persistentStore.read("danmu_bili_cookie_v1"),_a=$persistentStore.read("danmu_bili_access_key_v1");return _c&&_a?"cookie+access_key":_c?"cookie":_a?"access_key":"无";}catch(e){return "无";}})()));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
@@ -3525,7 +3489,7 @@ try { $persistentStore.write(JSON.stringify(c), EPCACHE_KEY); } catch (err) {}
 return e.data;
 }
 function setLocalEpCache(key, comments) {
-if (!comments || !comments.length) return;
+if (!comments || !comments.length || comments.length > 20000) return;
 var c = loadEpCache();
 c.items = c.items || {};
 c.order = c.order || [];
@@ -3599,7 +3563,7 @@ return;
 }
 }
 setLocalEpCache(commentCacheKey, comments);
-var cloudJson = (redisOn && comments.length) ? JSON.stringify(comments) : null;
+var cloudJson = (redisOn && comments.length && comments.length <= 20000) ? JSON.stringify(comments) : null;
 var served = processDanmuStyle(comments);
 comments = null; list = null;
 console.log("[本地弹幕] " + srcName + "弹幕返回 " + served.length + " 条" + (srcName === "B站" ? "（凭据: " + (biliCookie && biliAccessKey ? "cookie+access_key" : biliCookie ? "cookie" : biliAccessKey ? "access_key" : "无") + "）" : ""));
