@@ -1,5 +1,5 @@
 #!name = 弹幕本地优先
-#!desc = （构建 1213-2）插件用本地网络从爱优腾芒B直取弹幕，避开机房 IP 风控（爱奇艺、优酷已知）；通过匹配来源平台，提升速度且减少请求。本地无结果时通过下方「回源地址」（选填，你自己的 danmu_api）代取。MitM 含两个虚拟域名与 www.bilibili.com（仅捕获开关开启时存 B站 cookie）；想mitm自己的弹幕api，需在「回源地址」里填同一地址。\n【简单帮助】\n1. 将 https://danmu.127.0.0.1.sslip.io 填到 SenPlayer 的弹幕源\n2. 将自建 danmu_api 填到「回源地址」（可选）
+#!desc = （构建 1213-3）插件用本地网络从爱优腾芒B直取弹幕，避开机房 IP 风控（爱奇艺、优酷已知）；通过匹配来源平台，提升速度且减少请求。本地无结果时通过下方「回源地址」（选填，你自己的 danmu_api）代取。MitM 含两个虚拟域名与 B站 App 域名（仅捕获开关开启时存 B站 cookie，需开 MitM-over-HTTP/2）；想mitm自己的弹幕api，需在「回源地址」里填同一地址。\n【简单帮助】\n1. 将 https://danmu.127.0.0.1.sslip.io 填到 SenPlayer 的弹幕源\n2. 将自建 danmu_api 填到「回源地址」（可选）
 #!author = buyikun
 #!homepage = https://github.com/buyikun/myown/blob/main/Plugin/Loon/Danmu/README.md
 #!icon = https://raw.githubusercontent.com/buyikun/myown/main/icon/Danmu.png
@@ -14,7 +14,7 @@ YoukuMode = select,"直连","代理","关闭",tag=优酷视频,desc=优酷对机
 TencentMode = select,"关闭","直连","代理",tag=腾讯视频,desc=默认关闭，需要时打开
 MangoMode = select,"关闭","直连","代理",tag=芒果TV,desc=默认关闭，需要时打开
 BiliMode = select,"关闭","直连","代理",tag=B站弹幕,desc=港澳台限定番剧需设为代理并填策略组名；默认关闭
-BiliCookieCapture = switch,false,tag=捕获B站Cookie,desc=默认关。打开后用 Safari 登录状态打开 bilibili.com，插件把 cookie 存到手机本地（不上传），之后 B站弹幕请求自动携带；收到捕获通知后关掉此开关即可，日常用 B站不会再抓
+BiliCookieCapture = switch,false,tag=捕获B站Cookie,desc=默认关。打开后打开 B站 App（需在 Loon 设置里开 MitM-over-HTTP/2），插件把 App 请求里的 cookie 存到手机本地（不上传），之后 B站弹幕请求自动携带；收到捕获通知后关掉此开关即可，日常用 B站不会再抓
 ProxyPolicy = input,"",tag=代理策略名,desc=填 Loon 的策略组名称；不加默认直连
 MediaRefKey = input,"",tag=MediaRef 密钥（选填）,desc=填了之后 match 先查 mediaref.org 映射库，按 TMDB 编号直接定位各平台合集与集数（合集拆分、集号偏移都能对上），查不到自动走原流程；不填则不启用。密钥在 mediaref.org 注册申请
 TmdbToken = input,"",tag=TMDB 令牌（选填）,desc=填 TMDB 的 Read Access Token：增强播出平台自动识别；同时填了 MediaRef 密钥时可按 TMDB 编号直查映射、更快更准。不填则用 TVmaze 与 Bangumi 查询
@@ -26,9 +26,9 @@ RedisRest = input,"",tag=云缓存地址（选填）,desc=Upstash Redis 的 REST
 RedisToken = input,"",tag=云缓存令牌（选填）,desc=Upstash Redis 的读写令牌
 
 [Script]
-http-request ^https?:\/\/.+?\/api\/v2\/(search\/(episodes|anime)|match|comment\/.+|bangumi\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,requires-body=true,timeout=60,argument=[{VirtBase},{ApiBase},{MergeServer},{IqiyiMode},{YoukuMode},{TencentMode},{MangoMode},{BiliMode},{ProxyPolicy},{DanmuLimit},{RedisRest},{RedisToken},{TmdbToken},{MergeSame},{LikeBadge},{ColorMode},{MediaRefKey},{BiliCookieCapture}],tag=弹幕本地优先 1213-2
+http-request ^https?:\/\/.+?\/api\/v2\/(search\/(episodes|anime)|match|comment\/.+|bangumi\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,requires-body=true,timeout=60,argument=[{VirtBase},{ApiBase},{MergeServer},{IqiyiMode},{YoukuMode},{TencentMode},{MangoMode},{BiliMode},{ProxyPolicy},{DanmuLimit},{RedisRest},{RedisToken},{TmdbToken},{MergeSame},{LikeBadge},{ColorMode},{MediaRefKey},{BiliCookieCapture}],tag=弹幕本地优先 1213-3
 
-http-request ^https:\/\/www\.bilibili\.com\/ script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,timeout=10,argument=[{BiliCookieCapture}],tag=B站Cookie捕获
+http-request ^https:\/\/(www\.bilibili\.com|app\.bilibili\.com|grpc\.biliapi\.net)\/ script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu.js,timeout=10,argument=[{BiliCookieCapture}],tag=B站Cookie捕获
 
 [Mitm]
-hostname = danmu.127.0.0.1.sslip.io, danmu.localtest.me, www.bilibili.com
+hostname = danmu.127.0.0.1.sslip.io, danmu.localtest.me, www.bilibili.com, app.bilibili.com, grpc.biliapi.net
