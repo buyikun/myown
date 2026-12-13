@@ -25,7 +25,8 @@ RedisRest = input,"",tag=云缓存地址（选填）,desc=Upstash Redis 的 REST
 RedisToken = input,"",tag=云缓存令牌（选填）,desc=Upstash Redis 的读写令牌
 
 [Script]
-http-request ^https?:\/\/.+?\/api\/v2\/(search\/(episodes|anime)|match|comment\/.+|bangumi\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu-test.js,requires-body=true,timeout=60,argument=[{VirtBase},{ApiBase},{MergeServer},{IqiyiMode},{YoukuMode},{TencentMode},{MangoMode},{BiliMode},{ProxyPolicy},{RedisRest},{RedisToken},{TmdbToken},{MergeSame},{LikeBadge},{ColorMode},{MediaRefKey},{BiliCookieCapture}],tag=弹幕本地优先·测试 1213-13
+http-request ^https?:\/\/.+?\/api\/v2\/(search\/(episodes|anime)|match|bangumi\/.+) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu-test-match.js,requires-body=true,timeout=60,argument=[{VirtBase},{ApiBase},{MergeServer},{IqiyiMode},{YoukuMode},{TencentMode},{MangoMode},{BiliMode},{ProxyPolicy},{RedisRest},{RedisToken},{TmdbToken},{MergeSame},{LikeBadge},{ColorMode},{MediaRefKey},{BiliCookieCapture}],tag=弹幕本地优先·测试-匹配 1213-13
+http-request ^https?:\/\/.+?\/api\/v2\/comment\/.+ script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/danmu-test.js,requires-body=true,timeout=60,argument=[{VirtBase},{ApiBase},{MergeServer},{IqiyiMode},{YoukuMode},{TencentMode},{MangoMode},{BiliMode},{ProxyPolicy},{RedisRest},{RedisToken},{TmdbToken},{MergeSame},{LikeBadge},{ColorMode},{MediaRefKey},{BiliCookieCapture}],tag=弹幕本地优先·测试-弹幕 1213-13
 
 http-request ^https:\/\/(app\.bilibili\.com\/x\/v2\/account\/myinfo|grpc\.biliapi\.net\/bilibili\.app\.wall\.v1\.Wall\/RuleInfo|www\.bilibili\.com\/) script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/Danmu/bili-capture.js,timeout=10,argument=[{BiliCookieCapture}],tag=B站Cookie捕获
 
