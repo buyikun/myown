@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1211-6（2026-12-11）
+* 弹幕本地优先 · 构建 1213-1（2026-12-13）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -3755,19 +3755,20 @@ function createMangoSource(net, options) {
   async function getEpisodes(id) {
     try {
       var allEpisodes = [];
-      var month = "";
-      var pageIndex = 0;
-      var totalPages = 1;
-      while (pageIndex < totalPages) {
+      var fetchMonth = async function (month) {
         var url = "https://pcweb.api.mgtv.com/variety/showlist?allowedRC=1&collection_id=" + id + "&month=" + month + "&page=1&_support=10000000";
-        var data = mgParseJson(await net.fetchText(url, { "User-Agent": MANGO_PC_UA, "Referer": "https://www.mgtv.com/" }));
-        if (!data || !data.data || !data.data.list) break;
-        if (data.data.list.length > 0) {
-          for (var i = 0; i < data.data.list.length; i++) if (data.data.list[i].src_clip_id === id) allEpisodes.push(data.data.list[i]);
-        }
-        if (pageIndex === 0) totalPages = (data.data.tab_m && data.data.tab_m.length > 0) ? data.data.tab_m.length : 1;
-        pageIndex++;
-        if (pageIndex < totalPages && data.data.tab_m && data.data.tab_m[pageIndex]) month = data.data.tab_m[pageIndex].m;
+        return mgParseJson(await net.fetchText(url, { "User-Agent": MANGO_PC_UA, "Referer": "https://www.mgtv.com/" }));
+      };
+      var collect = function (data) {
+        if (!data || !data.data || !data.data.list) return;
+        for (var i = 0; i < data.data.list.length; i++) if (data.data.list[i].src_clip_id === id) allEpisodes.push(data.data.list[i]);
+      };
+      var first = await fetchMonth("");
+      collect(first);
+      var tabs = (first && first.data && first.data.tab_m) || [];
+      if (tabs.length > 1) {
+        var rest = await Promise.all(tabs.slice(1).map(function (t) { return fetchMonth(t.m).catch(function () { return null; }); }));
+        rest.forEach(collect);
       }
       var episodes = allEpisodes.filter(function (ep) {
         var fullTitle = ((ep.t2 || "") + " " + (ep.t1 || "")).trim();
@@ -4162,7 +4163,7 @@ function resolveCandidateSeason(anime) {
   return 1;
 }
 
-function matchSeason(anime, queryTitle, season) {
+function matchSeason(anime, queryTitle, season, relaxedSubtitle) {
   // S00 特别篇（上游 v1.22.2 语义）：只接受明确标记为特别篇的候选，且基础剧名须一致
   if (hasSeasonValue(season) && Number(season) === 0) {
     var s00Info = extractSeasonNumberFromAnimeTitle(anime.animeTitle);
@@ -4183,6 +4184,9 @@ function matchSeason(anime, queryTitle, season) {
       if (seasonIndex && seasonIndex[0] === season.toString()) return true;
       var chineseNumber = afterTitle.match(/[一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾]+/);
       if (chineseNumber && convertChineseNumber(chineseNumber[0]) === season) return true;
+      // 副标题式季名（声生不息·天涯共此时 / 港乐季）：标题里读不出季号，
+      // 严格轮不接受；放宽轮（无任何严格命中时）接受，年份已在 matchYear 校验
+      if (relaxedSubtitle && afterTitle !== "" && !seasonIndex && !chineseNumber) return true;
     }
     return false;
   }
@@ -4308,6 +4312,7 @@ function matchAniAndEpCore(season, episode, year, animes, title) {
     return getMatchEpisodeCount(candidate, candidate.episodes || []) > 1;
   }));
 
+  for (var pass = 0; pass < 2; pass++) {
   for (var ai = 0; ai < animes.length; ai++) {
     var anime = animes[ai];
     var episodes = withEpisodeNumbers(anime.episodes || []);
@@ -4325,7 +4330,7 @@ function matchAniAndEpCore(season, episode, year, animes, title) {
           var tempAnime = {};
           for (var kk in anime) tempAnime[kk] = anime[kk];
           tempAnime.animeTitle = candTitle;
-          if (matchSeason(tempAnime, title, season)) { isMatch = true; break; }
+          if (matchSeason(tempAnime, title, season, pass === 1)) { isMatch = true; break; }
         }
       } else {
         var cleanCand = candTitle.split("(")[0].trim();
@@ -4359,6 +4364,8 @@ function matchAniAndEpCore(season, episode, year, animes, title) {
       bestRes = { anime: anime, episode: matchedEpisode, score: currentScore };
     }
     if (!single) break;
+  }
+  if (bestRes.episode) break;
   }
 
   if (!bestRes.episode) return null;
@@ -4663,7 +4670,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1211-6 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关"));
+console.log("[本地弹幕] 构建 1213-1 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimit) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关"));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
