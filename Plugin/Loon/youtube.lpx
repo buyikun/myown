@@ -2,6 +2,7 @@
 #!desc = 自用合并版：Maasea 去广告与字幕翻译 + gholts 自动最高画质、隐藏智能助手/游戏/橱窗/竖屏直播、精彩跳转与通勤模式解锁。脚本全部自托管于 buyikun/myown 仓库。需要 MitM 证书，并开启 MitM over HTTP/2；QUIC 回退已由插件内规则处理。
 #!author = buyikun（基于 Maasea / gholts 脚本，RuCu6 移植）
 #!homepage = https://github.com/buyikun/myown
+#!icon = https://raw.githubusercontent.com/buyikun/myown/main/icon/YouTube.png
 #!date = 2026-12-13
 
 [Argument]
