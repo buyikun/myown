@@ -1,0 +1,28 @@
+#!name = 红果短剧去广告
+#!desc = 拦截红果短剧的穿山甲广告 SDK、广告素材签名域与埋点上报，去开屏与插播广告。纯域名规则，无需 MitM。注意：激励广告（看广告得金币/解锁）会一并失效；装完清一次 App 缓存。规则须排在 snssdk.com / zijieapi.com 等宽泛直连规则之前才生效。
+#!author = buyikun
+#!homepage = https://github.com/buyikun/myown
+#!icon = https://raw.githubusercontent.com/buyikun/myown/main/icon/HongGuo.png
+#!tag = 去广告
+#!date = 2026-12-19
+
+[Rule]
+# 穿山甲 / Pangle 广告 SDK
+DOMAIN-KEYWORD, pangolin, REJECT
+DOMAIN-SUFFIX, pglstatp-toutiao.com, REJECT
+DOMAIN-SUFFIX, pglstatp-toutiao-b.com, REJECT
+# 广告素材签名域（p3/p6/p9-ad-sign.byteimg.com）
+DOMAIN-KEYWORD, -ad-sign.byteimg.com, REJECT
+# 广告跳转
+DOMAIN, zlink.ugsdk.cn, REJECT
+# 字节广告 API 子域（ads3-normal / ads5-normal 等）
+DOMAIN-REGEX, ^ads[0-9]+-normal\.zijieapi\.com$, REJECT
+# 埋点 / 上报
+DOMAIN, mon.toutiaocloud.net, REJECT
+DOMAIN, mon.toutiaocloud.com, REJECT
+DOMAIN, i.snssdk.com, REJECT
+DOMAIN, i-lq.snssdk.com, REJECT
+DOMAIN, is.snssdk.com, REJECT
+DOMAIN, is-lq.snssdk.com, REJECT
+DOMAIN-KEYWORD, applog.fqnovel.com, REJECT
+DOMAIN-KEYWORD, -misc.fqnovel.com, REJECT
