@@ -131,3 +131,7 @@ DOMAIN,rn2.iris520.vip
 
 #网盘下载助手解析
 IP-CIDR,210.16.163.113/32
+
+#本地合并 2026-12-20
+DOMAIN,ap-singapore-1.vds.qzz.io,DIRECT
+IP-CIDR,140.245.123.175/32,DIRECT
