@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: sync-mihomo-rules
+  cancel-in-progress: false
+
 jobs:
   sync:
     runs-on: ubuntu-latest
@@ -44,4 +48,5 @@ jobs:
           echo "### 已同步" >> "$GITHUB_STEP_SUMMARY"
           git diff --stat HEAD~1 -- json/Mihono/mihomoScript.js >> "$GITHUB_STEP_SUMMARY"
 
+          git pull --rebase origin main
           git push origin HEAD:main
