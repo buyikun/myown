@@ -15,7 +15,7 @@ if (hasCk || ak) {
 var lastN = 0; try { lastN = Number($persistentStore.read("danmu_bili_capture_notify_t") || 0); } catch (e) {}
 if (Date.now() - lastN > 60000) {
 try { $persistentStore.write(String(Date.now()), "danmu_bili_capture_notify_t"); } catch (e) {}
-console.log("[本地弹幕] B站凭据捕获成功: cookie: " + (hasCk ? fields.join(",") : "无") + " | access_key: " + (ak ? "有" : "无") + "，已存本地");
+console.log("[本地弹幕] B站cookie捕获成功，已存本地");
 console.log("[本地弹幕] B站cookie全文（复制下面整行粘贴到插件「B站Cookie」参数）:\n" + ck);
 var _clip = false; try { if (typeof $clipboard !== "undefined" && $clipboard.set) { $clipboard.set(ck); _clip = true; } } catch (e) {}
 try { $notification.post("弹幕本地优先", "B站cookie捕获成功", _clip ? "已复制到剪贴板，粘贴到插件「B站Cookie」参数里" : "打开 Loon 脚本任务里这条捕获记录，日志里有 cookie 全文，复制粘贴到插件「B站Cookie」参数里"); } catch (e) {}
