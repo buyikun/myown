@@ -14,5 +14,5 @@ DOMAIN-SUFFIX,iill.top
 DOMAIN,test.inemby.us.ci
 
 #fandai
-DOMAIN,emby.gszhou.dpdns.org
-DOMAIN,fandai.buyikun.dpdns.org
+DOMAIN,emby.gszhou.dpdns.org,emos
+DOMAIN,fandai.buyikun.dpdns.org,emos
