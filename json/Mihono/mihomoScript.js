@@ -296,7 +296,7 @@ DOMAIN,rn1.iris520.vip
 DOMAIN,rn2.iris520.vip
 
 #网盘下载助手解析
-IP-CIDR,210.16.163.113/32
+DOMAIN,mxd.indevs.in
 
 #本地合并 2026-12-20
 DOMAIN,ap-singapore-1.vds.qzz.io,DIRECT
