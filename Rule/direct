@@ -128,3 +128,6 @@ DOMAIN,rn1.iris520.vip
 
 #美西反代rn2
 DOMAIN,rn2.iris520.vip
+
+#网盘下载助手解析
+IP-CIDR,210.16.163.113/32
