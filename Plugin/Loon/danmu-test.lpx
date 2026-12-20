@@ -14,7 +14,7 @@ YoukuMode = select,"直连","代理","关闭",tag=优酷视频,desc=优酷对机
 TencentMode = select,"关闭","直连","代理",tag=腾讯视频,desc=默认关闭，需要时打开
 MangoMode = select,"关闭","直连","代理",tag=芒果TV,desc=默认关闭，需要时打开
 BiliMode = select,"关闭","直连","代理",tag=B站弹幕,desc=港澳台限定番剧需设为代理并填策略组名；默认关闭
-BiliCookie = input,"",tag=B站Cookie（手动填写）,desc=与原项目一致，只用cookie不用access_key。打开下方捕获开关后在Safari登录bilibili.com打开首页，通知里会输出整段cookie并判定是否失效，长按复制粘贴到这里。填了优先用这里的，留空用捕获存本地的
+BiliCookie = input,"",tag=B站Cookie（手动填写）,desc=与原项目一致，只用cookie不用access_key。打开下方捕获开关后在Safari登录bilibili.com打开首页，通知里会输出整段cookie，长按复制粘贴到这里。填了优先用这里的，留空用捕获存本地的
 BiliCookieCapture = switch,false,tag=捕获B站Cookie,desc=默认关。打开后在 Safari 登录 bilibili.com 并打开首页，插件把网页请求里的 cookie 存到手机本地（不上传），之后 B站弹幕请求自动携带；收到捕获通知后关掉此开关即可，不解密 B站 App 流量
 ProxyPolicy = input,"",tag=代理策略名,desc=填 Loon 的策略组名称；不加默认直连
 MediaRefKey = input,"",tag=MediaRef 密钥（选填）,desc=选填。填了之后匹配逻辑：先用 mediaref.org 识别播出平台，只查那一家；识别不到再靠 TVmaze/TMDB/Bangumi 三家认平台；还认不出就五家全查。集号始终按标题匹配。密钥在 mediaref.org 申请
