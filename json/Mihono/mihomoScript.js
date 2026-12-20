@@ -297,6 +297,10 @@ DOMAIN,rn2.iris520.vip
 
 #网盘下载助手解析
 IP-CIDR,210.16.163.113/32
+
+#本地合并 2026-12-20
+DOMAIN,ap-singapore-1.vds.qzz.io,DIRECT
+IP-CIDR,140.245.123.175/32,DIRECT
 `;
 
 // Rule/outdoor：境外流媒体、Plex/Emby、阅读与订阅站点
@@ -316,7 +320,7 @@ DOMAIN-KEYWORD,olemovienews,全球加速
 DOMAIN,www.olehdtv.com,全球加速
 
 #missav
-DOMAIN,missav.com,全球加速
+DOMAIN-KEYWORD,missav,全球手动
 
 #独播库
 DOMAIN-KEYWORD,duboku,全球加速
@@ -346,7 +350,7 @@ DOMAIN-KEYWORD,nebula-media,全球加速
 DOMAIN,music.mefun.org,全球加速
 
 #JMS
-DOMAIN,mini.jmsuper.com,新加坡节点
+DOMAIN,mini.jmsuper.com,全球手动
 
 #vercel
 DOMAIN,vercel.app,美国节点
@@ -1021,6 +1025,18 @@ DOMAIN,mygo3.agagag.eu.org
 DOMAIN-SUFFIX,cue.im
 DOMAIN-SUFFIX,manus.im
 DOMAIN-SUFFIX,manus.ai
+
+#本地合并 2026-12-20
+DOMAIN,tv.gooodies.bid,台湾 | Taiwan
+DOMAIN,api.telegram.org,Telegram
+DOMAIN,api.iturrit.com,Telegram
+DOMAIN,justdanmu.irisnb.com,AWS-oi
+DOMAIN,yfamilys.com,AWS-oi
+DOMAIN,gyks.cf,AWS-oi
+DOMAIN,sublink.cute-cloud.de,AWS-oi
+DOMAIN-KEYWORD,qingtian618,AWS-oi
+DOMAIN,mc.alger.fun,AWS-oi
+DOMAIN,vlog.573193.xyz,unsure
 `;
 
 // Rule/unsure：尚未确定归属的域名
@@ -1041,8 +1057,8 @@ DOMAIN-SUFFIX,iill.top
 DOMAIN,test.inemby.us.ci
 
 #fandai
-DOMAIN,emby.gszhou.dpdns.org
-DOMAIN,fandai.buyikun.dpdns.org
+DOMAIN,emby.gszhou.dpdns.org,emos
+DOMAIN,fandai.buyikun.dpdns.org,emos
 `;
 
 /**
