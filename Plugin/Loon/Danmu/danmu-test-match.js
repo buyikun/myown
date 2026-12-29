@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1229-1t1（2026-12-27）
+* 弹幕本地优先 · 构建 1229-1t2（2026-12-27）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -2902,7 +2902,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1229-1t1 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimitRaw) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关") + " B站凭据=" + ((function(){try{var _c=String(args.BiliCookie||"").trim()||$persistentStore.read("danmu_bili_cookie_v1");if(!_c)return "无";return "cookie";}catch(e){return "无";}})()));
+console.log("[本地弹幕] 构建 1229-1t2 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimitRaw) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关") + " B站凭据=" + ((function(){try{var _c=String(args.BiliCookie||"").trim()||$persistentStore.read("danmu_bili_cookie_v1");if(!_c)return "无";return "cookie";}catch(e){return "无";}})()));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
@@ -2948,6 +2948,12 @@ var BILI_CRED_KEY = "danmu_bili_cred_v1";
 function loadBiliCred() { try { return JSON.parse($persistentStore.read(BILI_CRED_KEY) || "null"); } catch (e) { return null; } }
 var biliCred = loadBiliCred();
 var biliManualCookie = String(args.BiliCookie || "").trim();
+var biliManualToken = String(args.BiliRefreshToken || "").trim();
+if (biliManualCookie && biliManualToken && (!biliCred || biliCred.refresh_token !== biliManualToken)) {
+biliCred = { cookie: biliManualCookie, refresh_token: biliManualToken, updated: Date.now() };
+try { $persistentStore.write(JSON.stringify(biliCred), BILI_CRED_KEY); } catch (e) {}
+biliManualCookie = "";
+}
 var biliCookie = biliManualCookie || (biliCred && biliCred.cookie) || "";
 if (!biliCookie) { try { biliCookie = $persistentStore.read("danmu_bili_cookie_v1") || ""; } catch (e) {} }
 if (rest.indexOf("/bili-login") === 0) { handleBiliLogin(rest); return; }
@@ -3243,6 +3249,17 @@ list.forEach(function (sc) { String(sc || "").split(/,(?=[^;,]+=)/).forEach(func
 return order.map(function (k) { return k + "=" + map[k]; }).join("; ");
 }
 function headerVal(headers, name) { for (var k in headers) if (String(k).toLowerCase() === name) return headers[k]; return null; }
+function saveBiliCred() {
+try { $persistentStore.write(JSON.stringify(biliCred), BILI_CRED_KEY); $persistentStore.write(biliCred.cookie, "danmu_bili_cookie_v1"); } catch (e) {}
+if (typeof redisSet === "function") redisSet("danmu_bili_cred_v1", JSON.stringify(biliCred), 180 * 86400, 8000);
+}
+function syncBiliCredFromCloud() {
+if (typeof redisGet !== "function") return Promise.resolve();
+return redisGet("danmu_bili_cred_v1", 8000).then(function (v) {
+if (!v) return;
+try { var c = JSON.parse(v); if (c && c.cookie && (!biliCred || (c.updated || 0) > (biliCred.updated || 0))) { biliCred = c; biliCookie = c.cookie; try { $persistentStore.write(JSON.stringify(c), BILI_CRED_KEY); $persistentStore.write(c.cookie, "danmu_bili_cookie_v1"); } catch (e) {} console.log("[本地弹幕] B站凭证已从云缓存同步"); } } catch (e) {}
+});
+}
 var biliRefreshing = false;
 function refreshBiliCookie(force) {
 if (biliRefreshing || biliManualCookie || !biliCred || !biliCred.refresh_token || !biliCred.cookie) return;
@@ -3267,7 +3284,7 @@ var newCookie = mergeCookie(cookie, setCk);
 var newToken = (d3.data && d3.data.refresh_token) || biliCred.refresh_token;
 var oldToken = biliCred.refresh_token;
 biliCred = { cookie: newCookie, refresh_token: newToken, updated: Date.now() };
-try { $persistentStore.write(JSON.stringify(biliCred), BILI_CRED_KEY); $persistentStore.write(newCookie, "danmu_bili_cookie_v1"); } catch (e) {}
+saveBiliCred();
 biliCookie = newCookie;
 console.log("[本地弹幕] B站cookie已自动刷新轮换");
 $notification.post("弹幕本地优先", "B站 cookie 已自动刷新", "无需手动重抓");
@@ -3291,7 +3308,7 @@ var cookie = ["SESSDATA", "bili_jct", "DedeUserID", "DedeUserID__ckMd5", "sid"].
 biliHttp("GET", "https://api.bilibili.com/x/frontend/finger/spi", { "User-Agent": BILI_UA, "Referer": "https://www.bilibili.com/" }).then(function (r2) {
 try { var d2 = JSON.parse(r2.body); if (d2.data) cookie += "; buvid3=" + d2.data.b_3 + "; buvid4=" + d2.data.b_4; } catch (e) {}
 biliCred = { cookie: cookie, refresh_token: d.data.refresh_token || "", updated: Date.now() };
-try { $persistentStore.write(JSON.stringify(biliCred), BILI_CRED_KEY); $persistentStore.write(cookie, "danmu_bili_cookie_v1"); } catch (e) {}
+saveBiliCred();
 biliCookie = cookie;
 console.log("[本地弹幕] B站扫码登录成功，凭证已存本地");
 $notification.post("弹幕本地优先", "B站扫码登录成功", "cookie 将自动刷新续期");
@@ -3315,7 +3332,7 @@ var _h = 0; for (var _i = 0; _i < biliCookie.length; _i++) _h = ((_h << 5) - _h 
 var _prev = String($persistentStore.read("danmu_bili_ck_check_v1") || "").split(":");
 if (_prev[0] === String(_h) && Date.now() - Number(_prev[1] || 0) < 6 * 3600 * 1000) return;
 $persistentStore.write(_h + ":" + Date.now(), "danmu_bili_ck_check_v1");
-refreshBiliCookie(false);
+syncBiliCredFromCloud().then(function () { refreshBiliCookie(false); });
 } catch (e) {}
 $httpClient.get({ url: "https://api.bilibili.com/x/web-interface/nav", headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "Referer": "https://www.bilibili.com/", "Cookie": biliCookie }, timeout: 8000 }, function (err, resp, body) {
 try {
