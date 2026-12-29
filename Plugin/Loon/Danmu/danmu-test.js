@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1228-1t1（2026-12-27）
+* 弹幕本地优先 · 构建 1229-1t1（2026-12-27）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -4650,6 +4650,86 @@ t = t.replace(/[-_.]+/g, " ").replace(/\s+/g, " ").trim();
 return t;
 }
 
+// RSA-OAEP(SHA-256, MGF1-SHA256) 纯 JS 实现，Loon 脚本无 crypto.subtle 时用
+// 依赖 BigInt + crypto.getRandomValues（Loon 实测均有）
+function sha256Bytes(bytes) {
+  var K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  var H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  var l = bytes.length, bitLen = l * 8;
+  var total = ((l + 9 + 63) >> 6) << 6;
+  var m = new Uint8Array(total);
+  m.set(bytes); m[l] = 0x80;
+  var dv = new DataView(m.buffer);
+  dv.setUint32(total - 4, bitLen >>> 0);
+  dv.setUint32(total - 8, Math.floor(bitLen / 4294967296));
+  var w = new Uint32Array(64);
+  function rr(x, n) { return (x >>> n) | (x << (32 - n)); }
+  for (var off = 0; off < total; off += 64) {
+    var i, t;
+    for (i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+    for (i = 16; i < 64; i++) {
+      var s0 = rr(w[i-15],7) ^ rr(w[i-15],18) ^ (w[i-15] >>> 3);
+      var s1 = rr(w[i-2],17) ^ rr(w[i-2],19) ^ (w[i-2] >>> 10);
+      w[i] = (w[i-16] + s0 + w[i-7] + s1) | 0;
+    }
+    var a=H[0],b=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+    for (i = 0; i < 64; i++) {
+      var S1 = rr(e,6) ^ rr(e,11) ^ rr(e,25);
+      var ch = (e & f) ^ (~e & g);
+      t = (h + S1 + ch + K[i] + w[i]) | 0;
+      var S0 = rr(a,2) ^ rr(a,13) ^ rr(a,22);
+      var maj = (a & b) ^ (a & c) ^ (b & c);
+      var t2 = (S0 + maj) | 0;
+      h=g; g=f; f=e; e=(d+t)|0; d=c; c=b; b=a; a=(t+t2)|0;
+    }
+    H[0]=(H[0]+a)|0; H[1]=(H[1]+b)|0; H[2]=(H[2]+c)|0; H[3]=(H[3]+d)|0;
+    H[4]=(H[4]+e)|0; H[5]=(H[5]+f)|0; H[6]=(H[6]+g)|0; H[7]=(H[7]+h)|0;
+  }
+  var out = new Uint8Array(32), odv = new DataView(out.buffer);
+  for (var j = 0; j < 8; j++) odv.setUint32(j * 4, H[j] >>> 0);
+  return out;
+}
+function mgf1Sha256(seed, len) {
+  var out = new Uint8Array(len), done = 0, counter = 0;
+  while (done < len) {
+    var buf = new Uint8Array(seed.length + 4);
+    buf.set(seed);
+    new DataView(buf.buffer).setUint32(seed.length, counter++);
+    var hash = sha256Bytes(buf);
+    var take = Math.min(32, len - done);
+    out.set(hash.subarray(0, take), done);
+    done += take;
+  }
+  return out;
+}
+// nHex: 模数十六进制, e: 公钥指数(Number), msg: Uint8Array -> 密文 Uint8Array
+function rsaOaepSha256Encrypt(nHex, e, msg) {
+  var k = nHex.length / 2, hLen = 32;
+  var lHash = sha256Bytes(new Uint8Array(0));
+  var psLen = k - msg.length - 2 * hLen - 2;
+  if (psLen < 0) throw new Error("message too long");
+  var db = new Uint8Array(k - hLen - 1);
+  db.set(lHash, 0);
+  db[hLen + psLen] = 1;
+  db.set(msg, hLen + psLen + 1);
+  var seed = new Uint8Array(hLen);
+  crypto.getRandomValues(seed);
+  var dbMask = mgf1Sha256(seed, k - hLen - 1);
+  var maskedDb = new Uint8Array(db.length);
+  for (var i = 0; i < db.length; i++) maskedDb[i] = db[i] ^ dbMask[i];
+  var seedMask = mgf1Sha256(maskedDb, hLen);
+  var em = new Uint8Array(k);
+  for (var j = 0; j < hLen; j++) em[1 + j] = seed[j] ^ seedMask[j];
+  em.set(maskedDb, 1 + hLen);
+  var m = 0n;
+  for (var x = 0; x < k; x++) m = (m << 8n) | BigInt(em[x]);
+  var n = BigInt("0x" + nHex), exp = BigInt(e), c = 1n, base = m % n;
+  while (exp > 0n) { if (exp & 1n) c = (c * base) % n; base = (base * base) % n; exp >>= 1n; }
+  var out = new Uint8Array(k);
+  for (var y = k - 1; y >= 0; y--) { out[y] = Number(c & 0xffn); c >>= 8n; }
+  return out;
+}
+
 (function main() {
 var args = (typeof $argument!== "undefined" && $argument) || {};
 function argOn(v, dft) {
@@ -4687,7 +4767,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1228-1t1 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimitRaw) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关") + " B站凭据=" + ((function(){try{var _c=String(args.BiliCookie||"").trim()||$persistentStore.read("danmu_bili_cookie_v1");if(!_c)return "无";return "cookie";}catch(e){return "无";}})()));
+console.log("[本地弹幕] 构建 1229-1t1 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimitRaw) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关") + " B站凭据=" + ((function(){try{var _c=String(args.BiliCookie||"").trim()||$persistentStore.read("danmu_bili_cookie_v1");if(!_c)return "无";return "cookie";}catch(e){return "无";}})()));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
@@ -4729,7 +4809,13 @@ if (j && j.comments) { console.log("[本地弹幕] 回源代取弹幕 " + (j.cou
 else emptyComments();
 });
 }
-var biliCookie = String(args.BiliCookie || "").trim(); if (!biliCookie) { try { biliCookie = $persistentStore.read("danmu_bili_cookie_v1") || ""; } catch (e) {} }
+var BILI_CRED_KEY = "danmu_bili_cred_v1";
+function loadBiliCred() { try { return JSON.parse($persistentStore.read(BILI_CRED_KEY) || "null"); } catch (e) { return null; } }
+var biliCred = loadBiliCred();
+var biliManualCookie = String(args.BiliCookie || "").trim();
+var biliCookie = biliManualCookie || (biliCred && biliCred.cookie) || "";
+if (!biliCookie) { try { biliCookie = $persistentStore.read("danmu_bili_cookie_v1") || ""; } catch (e) {} }
+if (rest.indexOf("/bili-login") === 0) { handleBiliLogin(rest); return; }
 var bili = biliMode === "\u5173\u95ed" ? null : createBilibiliSource(makeNet(policyFor(biliMode)), { limit: danmuLimit, cookie: biliCookie });
 var tencent = tencentMode === "\u5173\u95ed" ? null : createTencentSource(makeNet(policyFor(tencentMode)), { limit: danmuLimit});
 var youku = youkuMode === "\u5173\u95ed" ? null : createYoukuSource(makeNet(policyFor(youkuMode)), { limit: danmuLimit, store: danmuStore });
@@ -5002,6 +5088,91 @@ if (light) env.tmdbSeasonBoundaries = null;
 doneJSON(env);
 }
 
+
+var BILI_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+var BILI_RSA_N = "cb81dd8e02470656da04dd38544446e2a3412051cfe9adc6a330a5ef90228509684960970b91c3360ca29c49e1690ff8fa068cb9dfc6179d1e9585cb9424e847db1ef59f33e37dd4dca8ccfb7631ee9b4a92640d00c8204300152a0ab7cd802889d3445aec69918fe6022b534912e7b095be3424dad1ba81145e969b533181f1";
+function biliHttp(method, url, headers, body) {
+return new Promise(function (resolve) {
+var o = { url: url, headers: headers || {}, timeout: 10000 };
+if (body) o.body = body;
+var cb = function (err, resp, data) { resolve({ err: err ? String(err) : null, status: resp && resp.status, headers: (resp && resp.headers) || {}, body: typeof data === "string" ? data : String(data || "") }); };
+if (method === "POST") $httpClient.post(o, cb); else $httpClient.get(o, cb);
+});
+}
+function cookieField(cookie, name) { var m = String(cookie || "").match(new RegExp("(?:^|;\\s*)" + name + "=([^;]*)")); return m ? m[1] : ""; }
+function mergeCookie(oldCookie, setCookie) {
+var map = {}, order = [];
+String(oldCookie || "").split(";").forEach(function (p) { var i = p.indexOf("="); if (i > 0) { var k = p.slice(0, i).trim(); if (!(k in map)) order.push(k); map[k] = p.slice(i + 1).trim(); } });
+var list = Array.isArray(setCookie) ? setCookie : [setCookie];
+list.forEach(function (sc) { String(sc || "").split(/,(?=[^;,]+=)/).forEach(function (p) { var first = p.split(";")[0], i = first.indexOf("="); if (i > 0) { var k = first.slice(0, i).trim(); if (!(k in map)) order.push(k); map[k] = first.slice(i + 1).trim(); } }); });
+return order.map(function (k) { return k + "=" + map[k]; }).join("; ");
+}
+function headerVal(headers, name) { for (var k in headers) if (String(k).toLowerCase() === name) return headers[k]; return null; }
+var biliRefreshing = false;
+function refreshBiliCookie(force) {
+if (biliRefreshing || biliManualCookie || !biliCred || !biliCred.refresh_token || !biliCred.cookie) return;
+biliRefreshing = true;
+var cookie = biliCred.cookie, csrf = cookieField(cookie, "bili_jct");
+biliHttp("GET", "https://passport.bilibili.com/x/passport-login/web/cookie/info?csrf=" + encodeURIComponent(csrf), { "User-Agent": BILI_UA, "Referer": "https://www.bilibili.com/", "Cookie": cookie }).then(function (r) {
+var d = {}; try { d = JSON.parse(r.body); } catch (e) {}
+if (!d.data) { console.log("[本地弹幕] B站cookie刷新检查失败: " + (d.message || r.status)); biliRefreshing = false; return; }
+if (!d.data.refresh && !force) { console.log("[本地弹幕] B站cookie无需刷新"); biliRefreshing = false; return; }
+var ts = d.data.timestamp || Date.now();
+var enc = rsaOaepSha256Encrypt(BILI_RSA_N, 65537, new TextEncoder().encode("refresh_" + ts));
+var path = ""; for (var i = 0; i < enc.length; i++) path += enc[i].toString(16).padStart(2, "0");
+return biliHttp("GET", "https://www.bilibili.com/correspond/1/" + path, { "User-Agent": BILI_UA, "Referer": "https://www.bilibili.com/", "Cookie": cookie }).then(function (r2) {
+var m = r2.body.match(/id="1-name">([^<]+)</);
+if (!m) { console.log("[本地弹幕] B站cookie刷新失败: 取不到 refresh_csrf (HTTP " + r2.status + ")"); biliRefreshing = false; return; }
+var form = "csrf=" + encodeURIComponent(csrf) + "&refresh_csrf=" + encodeURIComponent(m[1].trim()) + "&source=main_web&refresh_token=" + encodeURIComponent(biliCred.refresh_token);
+return biliHttp("POST", "https://passport.bilibili.com/x/passport-login/web/cookie/refresh", { "User-Agent": BILI_UA, "Referer": "https://www.bilibili.com/", "Cookie": cookie, "Content-Type": "application/x-www-form-urlencoded" }, form).then(function (r3) {
+var d3 = {}; try { d3 = JSON.parse(r3.body); } catch (e) {}
+var setCk = headerVal(r3.headers, "set-cookie");
+if (d3.code !== 0 || !setCk) { console.log("[本地弹幕] B站cookie刷新失败: " + (d3.message || d3.code || r3.status)); $notification.post("弹幕本地优先", "B站 cookie 自动刷新失败", "打开虚拟地址 /bili-login 重新扫码登录"); biliRefreshing = false; return; }
+var newCookie = mergeCookie(cookie, setCk);
+var newToken = (d3.data && d3.data.refresh_token) || biliCred.refresh_token;
+var oldToken = biliCred.refresh_token;
+biliCred = { cookie: newCookie, refresh_token: newToken, updated: Date.now() };
+try { $persistentStore.write(JSON.stringify(biliCred), BILI_CRED_KEY); $persistentStore.write(newCookie, "danmu_bili_cookie_v1"); } catch (e) {}
+biliCookie = newCookie;
+console.log("[本地弹幕] B站cookie已自动刷新轮换");
+$notification.post("弹幕本地优先", "B站 cookie 已自动刷新", "无需手动重抓");
+var form2 = "csrf=" + encodeURIComponent(cookieField(newCookie, "bili_jct")) + "&refresh_token=" + encodeURIComponent(oldToken);
+return biliHttp("POST", "https://passport.bilibili.com/x/passport-login/web/confirm/refresh", { "User-Agent": BILI_UA, "Referer": "https://www.bilibili.com/", "Cookie": newCookie, "Content-Type": "application/x-www-form-urlencoded" }, form2).then(function () { biliRefreshing = false; });
+});
+});
+}).catch(function (e) { console.log("[本地弹幕] B站cookie刷新异常: " + e); biliRefreshing = false; });
+}
+function handleBiliLogin(rest) {
+if (rest.indexOf("/bili-login/poll") === 0) {
+var km = rest.match(/[?&]key=([^&]+)/);
+var key = km ? decodeURIComponent(km[1]) : "";
+biliHttp("GET", "https://passport.bilibili.com/x/passport-login/web/qrcode/poll?qrcode_key=" + encodeURIComponent(key), { "User-Agent": BILI_UA, "Referer": "https://www.bilibili.com/" }).then(function (r) {
+var d = {}; try { d = JSON.parse(r.body); } catch (e) {}
+var code = d.data && d.data.code;
+if (code !== 0) { doneJSON({ ok: false, code: code, message: (d.data && d.data.message) || d.message || "" }); return; }
+var u = String(d.data.url || ""), q = u.split("?")[1] || "", params = {};
+q.split("&").forEach(function (p) { var i = p.indexOf("="); if (i > 0) params[p.slice(0, i)] = p.slice(i + 1); });
+var cookie = ["SESSDATA", "bili_jct", "DedeUserID", "DedeUserID__ckMd5", "sid"].filter(function (k) { return params[k]; }).map(function (k) { return k + "=" + params[k]; }).join("; ");
+biliHttp("GET", "https://api.bilibili.com/x/frontend/finger/spi", { "User-Agent": BILI_UA, "Referer": "https://www.bilibili.com/" }).then(function (r2) {
+try { var d2 = JSON.parse(r2.body); if (d2.data) cookie += "; buvid3=" + d2.data.b_3 + "; buvid4=" + d2.data.b_4; } catch (e) {}
+biliCred = { cookie: cookie, refresh_token: d.data.refresh_token || "", updated: Date.now() };
+try { $persistentStore.write(JSON.stringify(biliCred), BILI_CRED_KEY); $persistentStore.write(cookie, "danmu_bili_cookie_v1"); } catch (e) {}
+biliCookie = cookie;
+console.log("[本地弹幕] B站扫码登录成功，凭证已存本地");
+$notification.post("弹幕本地优先", "B站扫码登录成功", "cookie 将自动刷新续期");
+doneJSON({ ok: true });
+});
+});
+return;
+}
+biliHttp("GET", "https://passport.bilibili.com/x/passport-login/web/qrcode/generate", { "User-Agent": BILI_UA, "Referer": "https://www.bilibili.com/" }).then(function (r) {
+var d = {}; try { d = JSON.parse(r.body); } catch (e) {}
+if (!d.data || !d.data.url) { $done({ response: { status: 502, headers: { "Content-Type": "text/plain; charset=utf-8" }, body: "二维码生成失败: " + (d.message || r.status) } }); return; }
+var html = "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>B站扫码登录</title></head><body style='font-family:sans-serif;text-align:center;padding:24px'><h3>用 B站 App 扫码登录</h3><div id=qr></div><p id=st>等待扫码…</p><script src='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js'></" + "script><script>var url=" + JSON.stringify(d.data.url) + ",key=" + JSON.stringify(d.data.qrcode_key) + ";var qr=qrcode(0,'M');qr.addData(url);qr.make();document.getElementById('qr').innerHTML=qr.createSvgTag(6,8);function poll(){fetch('/bili-login/poll?key='+encodeURIComponent(key)).then(function(r){return r.json()}).then(function(j){if(j.ok){document.getElementById('st').textContent='登录成功，凭证已保存，可关闭本页'}else if(j.code===86038){document.getElementById('st').textContent='二维码已过期，刷新本页重新生成'}else{document.getElementById('st').textContent=j.code===86090?'已扫码，请在 App 里确认':'等待扫码…';setTimeout(poll,2000)}}).catch(function(){setTimeout(poll,3000)})}poll();</" + "script></body></html>";
+$done({ response: { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" }, body: html } });
+});
+}
+
 function checkBiliCookie() {
 if (!biliCookie) return;
 try {
@@ -5009,13 +5180,14 @@ var _h = 0; for (var _i = 0; _i < biliCookie.length; _i++) _h = ((_h << 5) - _h 
 var _prev = String($persistentStore.read("danmu_bili_ck_check_v1") || "").split(":");
 if (_prev[0] === String(_h) && Date.now() - Number(_prev[1] || 0) < 6 * 3600 * 1000) return;
 $persistentStore.write(_h + ":" + Date.now(), "danmu_bili_ck_check_v1");
+refreshBiliCookie(false);
 } catch (e) {}
 $httpClient.get({ url: "https://api.bilibili.com/x/web-interface/nav", headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "Referer": "https://www.bilibili.com/", "Cookie": biliCookie }, timeout: 8000 }, function (err, resp, body) {
 try {
 var d = JSON.parse(body || "{}");
 var login = d && d.data && d.data.isLogin;
 console.log("[本地弹幕] B站cookie检测: " + (login ? "有效" : "已失效"));
-if (!login) $notification.post("弹幕本地优先", "B站 cookie 已失效", "打开插件捕获开关，浏览器访问 bilibili.com 首页重新抓取，再粘贴到「B站Cookie」参数");
+if (!login) { if (!biliManualCookie && biliCred && biliCred.refresh_token) refreshBiliCookie(true); else $notification.post("弹幕本地优先", "B站 cookie 已失效", "打开虚拟地址 /bili-login 扫码登录，或用捕获开关重新抓取"); }
 } catch (e) {}
 });
 }
