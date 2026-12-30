@@ -1,0 +1,13 @@
+#!name = 节点下载选优
+#!desc = 手动触发：延迟预筛后对前几名做下载测速，切到下载最快的节点（差距<30%保持当前）。目标组须为 select 类型。
+#!author = buyikun
+#!icon = https://raw.githubusercontent.com/buyikun/myown/main/icon/Danmu.png
+#!date = 2026-12-30
+
+[Argument]
+groups = input,"",tag=目标策略组,desc=多个组用英文逗号分隔，如 香港 | Hong Kong,美国 | America
+top = select,5,3,8,tag=下载测速候选数,desc=延迟预筛后取前几名做下载测速
+mb = select,3,2,5,tag=单节点测速流量MB
+
+[Script]
+generic script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/SpeedSelect/speed-select.js, argument=[{groups},{top},{mb}], tag=节点下载选优, img-url=arrow.up.arrow.down.system, timeout=300
