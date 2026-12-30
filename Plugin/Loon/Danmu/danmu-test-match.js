@@ -1,5 +1,5 @@
 /*
-* 弹幕本地优先 · 构建 1229-1t4（2026-12-27）
+* 弹幕本地优先 · 构建 1230-1t1（2026-12-27）
 * 虚拟地址模式：播放器填虚拟地址（默认 danmu.127.0.0.1.sslip.io，后面无服务器），请求全由脚本本地答——search/match/comment 优先从手机本地网络直取五源弹幕（爱奇艺/优酷/腾讯/芒果TV/哔哩哔哩，移植自 danmu_api v1.22.1）；本地未命中时按「回源地址」（可选）代取，没填回源则返回空。
 * 兼容老用法：播放器填真实弹幕服务地址时，未命中仍放行回该服务。
 * 参数：每源 直连/代理/关闭 三段选择 + 全局代理策略名 + 弹幕条数上限 + 可选云缓存（Upstash Redis）；发布版无个人配置。
@@ -2895,6 +2895,7 @@ var virtBase = String(args.VirtBase || "https://danmu.127.0.0.1.sslip.io").repla
 var url = ($request && $request.url) || "";
 var danmuLimitRaw = parseInt(args.DanmuLimit, 10); if (isNaN(danmuLimitRaw) || danmuLimitRaw < 0) danmuLimitRaw = 8000;
 var danmuLimit = danmuLimitRaw === 0 ? Infinity : danmuLimitRaw;
+var fetchLimit = danmuLimitRaw === 0 ? Infinity : 20000;
 var redisBase = String(args.RedisRest || "").trim().replace(/\/+$/, "");
 var redisToken = String(args.RedisToken || "").trim();
 var redisOn = !!(redisBase && redisToken);
@@ -2902,7 +2903,7 @@ var danmuStore = {
 get: function (k) { try { return $persistentStore.read("danmu_store_" + k); } catch (e) { return null; } },
 set: function (k, v) { try { $persistentStore.write(v == null ? "" : String(v), "danmu_store_" + k); } catch (e) {} }
 };
-console.log("[本地弹幕] 构建 1229-1t4 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimitRaw) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关") + " B站凭据=" + ((function(){try{var _c=String(args.BiliCookie||"").trim()||$persistentStore.read("danmu_bili_cookie_v1");if(!_c)return "无";return "cookie";}catch(e){return "无";}})()));
+console.log("[本地弹幕] 构建 1230-1t1 | 脚本已触发: " + url + " | 虚拟地址=" + virtBase + " 回源=" + (base || "无") + " 弹幕上限=" + (danmuLimitRaw === 0 ? "不限" : danmuLimitRaw) + " 云缓存=" + (redisOn ? "开" : "关") + " 合并=" + (mergeSameOn ? "开" : "关") + " 点赞=" + (likeOn ? "开" : "关") + " 颜色=" + (colorOn ? "开" : "关") + " B站凭据=" + ((function(){try{var _c=String(args.BiliCookie||"").trim()||$persistentStore.read("danmu_bili_cookie_v1");if(!_c)return "无";return "cookie";}catch(e){return "无";}})()));
 var reqBase = "";
 var reqIsVirtual = false;
 if (url.indexOf(virtBase) === 0) { reqBase = virtBase; reqIsVirtual = true; }
@@ -2957,11 +2958,11 @@ biliManualCookie = "";
 var biliCookie = biliManualCookie || (biliCred && biliCred.cookie) || "";
 if (!biliCookie) { try { biliCookie = $persistentStore.read("danmu_bili_cookie_v1") || ""; } catch (e) {} }
 if (rest.indexOf("/bili-login") === 0) { handleBiliLogin(rest); return; }
-var bili = biliMode === "\u5173\u95ed" ? null : createBilibiliSource(makeNet(policyFor(biliMode)), { limit: danmuLimit, cookie: biliCookie });
-var tencent = tencentMode === "\u5173\u95ed" ? null : createTencentSource(makeNet(policyFor(tencentMode)), { limit: danmuLimit});
-var youku = youkuMode === "\u5173\u95ed" ? null : createYoukuSource(makeNet(policyFor(youkuMode)), { limit: danmuLimit, store: danmuStore });
-var iqiyi = iqiyiMode === "\u5173\u95ed" ? null : createIqiyiSource(makeNet(policyFor(iqiyiMode)), { limit: danmuLimit});
-var mango = mangoMode === "\u5173\u95ed" ? null : createMangoSource(makeNet(policyFor(mangoMode)), { limit: danmuLimit});
+var bili = biliMode === "\u5173\u95ed" ? null : createBilibiliSource(makeNet(policyFor(biliMode)), { limit: fetchLimit, cookie: biliCookie });
+var tencent = tencentMode === "\u5173\u95ed" ? null : createTencentSource(makeNet(policyFor(tencentMode)), { limit: fetchLimit});
+var youku = youkuMode === "\u5173\u95ed" ? null : createYoukuSource(makeNet(policyFor(youkuMode)), { limit: fetchLimit, store: danmuStore });
+var iqiyi = iqiyiMode === "\u5173\u95ed" ? null : createIqiyiSource(makeNet(policyFor(iqiyiMode)), { limit: fetchLimit});
+var mango = mangoMode === "\u5173\u95ed" ? null : createMangoSource(makeNet(policyFor(mangoMode)), { limit: fetchLimit});
 var mediaRefKey = String(args.MediaRefKey || "").trim();
 var MR_CACHE_KEY = "danmu_mediaref_cache_v1";
 function mediaRefPost(path, body, timeoutMs) {
@@ -2997,6 +2998,25 @@ function redisGet(key, timeoutMs) {
 if (!redisOn) return Promise.resolve(null);
 return redisCall("GET", "/get/" + encodeURIComponent(key), null, timeoutMs).then(function (j) {
 return j && typeof j.result === "string" ? j.result : null;
+});
+}
+function redisDel(key, timeoutMs) {
+if (!redisOn) return Promise.resolve(false);
+return redisCall("GET", "/del/" + encodeURIComponent(key), null, timeoutMs).then(function (j) {
+return !!(j && j.result);
+});
+}
+function cloudRecentTouch(key) {
+return redisGet("loon:c:recent", 1200).then(function (raw) {
+var arr = [];
+try { arr = JSON.parse(raw || "[]"); } catch (e) {}
+arr = arr.filter(function (k) { return k !== key; });
+arr.push(key);
+var evict = [];
+while (arr.length > 10) evict.push(arr.shift());
+return redisSet("loon:c:recent", JSON.stringify(arr), 30 * 86400, 1200).then(function () {
+return Promise.all(evict.map(function (k) { return redisDel(k, 1200); }));
+});
 });
 }
 function redisSet(key, value, exSec, timeoutMs) {
@@ -3167,7 +3187,7 @@ var ch = function (s) { return Math.round(((a >> s) & 255) + ((((b >> s) & 255) 
 return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }
 function processDanmuStyle(list) {
-var out = list || [];
+var out = (list || []).map(function (c) { var o = {}; for (var k in c) o[k] = c[k]; return o; });
 if (mergeSameOn) {
 var buckets = {};
 var merged = [];
@@ -3196,6 +3216,12 @@ var icon = like >= 1000 ? "\uD83D\uDD25" : "\u2661";
 var fmt = like >= 10000 ? (like / 10000).toFixed(1) + "w" : (like >= 1000 ? (like / 1000).toFixed(1) + "k" : String(like));
 c.m = c.m + "\u200A" + icon + fmt;
 });
+}
+if (out.length > danmuLimit) {
+var step = out.length / danmuLimit;
+var sampled = [];
+for (var si = 0; si < danmuLimit; si++) sampled.push(out[Math.floor(si * step)]);
+out = sampled;
 }
 if (colorOn) {
 var COLOR_POOL = [16777215, 16777215, 16777215, 16777215, 16777215, 16777215, 16777215, 16777215, 16744319, 16752762, 16774799, 9498256, 8388564, 8900346, 14204888, 16758465];
@@ -3765,7 +3791,7 @@ else if (localEp.indexOf("iq:") === 0) { src = iqiyi; localEp = localEp.slice(3)
 else if (localEp.indexOf("mg:") === 0) { src = mango; localEp = localEp.slice(3); srcName = "芒果"; }
 else if (localEp.indexOf("|") > 0) { src = tencent; srcName = "腾讯"; }
 if (!src) { if (reqIsVirtual) emptyComments(); else passThrough(); return; }
-var commentCacheKey = "loon:c:" + danmuLimitRaw + ":" + rawEp;
+var commentCacheKey = "loon:c:full:" + rawEp;
 var fetchLocalComments = function () {
 src.getComments(localEp).then(function (list) {
 var comments = mapDanmuComments(list);
@@ -3788,12 +3814,13 @@ return;
 }
 setLocalEpCache(commentCacheKey, comments);
 var cloudJson = (redisOn && comments.length && comments.length <= 20000) ? JSON.stringify(comments) : null;
+var cloudTtl = comments.length < 2000 ? 86400 : 30 * 86400;
 var served = processDanmuStyle(comments);
 comments = null; list = null;
 console.log("[本地弹幕] " + srcName + "弹幕返回 " + served.length + " 条" + (srcName === "B站" ? "（凭据: " + (biliCookie ? "cookie" : "无") + "）" : ""));
 var respond = function () { doneJSON({ errorCode: 0, success: true, errorMessage: "", count: served.length, comments: served}); };
 if (cloudJson) {
-Promise.race([redisSet(commentCacheKey, cloudJson, 86400, 2500), new Promise(function (r) { setTimeout(r, 800); })]).then(respond);
+Promise.race([redisSet(commentCacheKey, cloudJson, cloudTtl, 2500).then(function () { return cloudRecentTouch(commentCacheKey); }), new Promise(function (r) { setTimeout(r, 800); })]).then(respond);
 } else {
 respond();
 }
