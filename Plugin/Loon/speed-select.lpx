@@ -1,7 +1,7 @@
 #!name = 节点下载选优
 #!desc = 手动触发：延迟预筛后对前几名做下载测速，切到下载最快的节点（差距<30%保持当前）。目标组须为 select 类型。
 #!author = buyikun
-#!icon = https://raw.githubusercontent.com/buyikun/myown/main/icon/Danmu.png
+#!icon = https://raw.githubusercontent.com/buyikun/myown/main/icon/SpeedSelect.png
 #!date = 2026-12-30
 
 [Argument]
