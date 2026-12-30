@@ -83,12 +83,12 @@ const enableCustomRules = true;
 // airport（机场订阅）：需要代理 → 自动选择
 // direct（直连域名）：直连
 // outdoor（境外流媒体/Plex/Emby）：需要代理 → 自动选择
-// unsure（不确定归属）：走 Emby 分组
+// emby（走代理的 Emby 线路）：走 Emby 分组
 const customRuleDefaultPolicies = {
   airport: '自动选择',
   direct: '直连',
   outdoor: '自动选择',
-  unsure: 'Emby',
+  emby: 'Emby',
 };
 
 // 目标策略组未生成时的回退顺序
@@ -1025,11 +1025,11 @@ DOMAIN,gyks.cf,AWS-oi
 DOMAIN,sublink.cute-cloud.de,AWS-oi
 DOMAIN-KEYWORD,qingtian618,AWS-oi
 DOMAIN,mc.alger.fun,AWS-oi
-DOMAIN,vlog.573193.xyz,unsure
+DOMAIN,vlog.573193.xyz,emby
 `;
 
-// Rule/unsure：尚未确定归属的域名
-const customRuleSourceUnsure = `
+// Rule/emby：尚未确定归属的域名
+const customRuleSourceEmby = `
 #emby走代理
 #sntp
 DOMAIN,lite.cn2gias.uk
@@ -1075,7 +1075,7 @@ function parseCustomRules(text, defaultPolicy, resolvePolicy) {
 }
 
 /**
- 汇总全部自定义规则：按 airport → direct → outdoor → unsure 的顺序解析，
+ 汇总全部自定义规则：按 airport → direct → outdoor → emby 的顺序解析，
  重复域名保留首次出现的策略
  @param {Set<string>} availablePolicies 当前配置中可用的策略组名
  @returns {string[]}
@@ -1103,7 +1103,7 @@ function buildCustomRules(availablePolicies) {
     [customRuleSourceAirport, customRuleDefaultPolicies.airport],
     [customRuleSourceDirect, customRuleDefaultPolicies.direct],
     [customRuleSourceOutdoor, customRuleDefaultPolicies.outdoor],
-    [customRuleSourceUnsure, customRuleDefaultPolicies.unsure],
+    [customRuleSourceEmby, customRuleDefaultPolicies.emby],
   ];
 
   const seen = new Set();
