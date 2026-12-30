@@ -1038,7 +1038,7 @@ DOMAIN,lite.cn2gias.uk
 DOMAIN,mygo3.agagag.eu.org
 
 #iris
-DOMAIN,iris.pvq.cc
+DOMAIN-SUFFIX,pvq.cc
 `;
 
 /**
