@@ -870,7 +870,7 @@ DOMAIN-SUFFIX,metaaivm.com,全球加速
 DOMAIN-SUFFIX,midentsolutions.com,全球加速
 DOMAIN-SUFFIX,mobilefacebook.com,全球加速
 DOMAIN-SUFFIX,moneywithfacebook.com,全球加速
-DOMAIN-SUFFIX,muse.ai,全球加速
+DOMAIN-SUFFIX,muse.ai,AI
 DOMAIN-SUFFIX,myfbfans.com,全球加速
 DOMAIN-SUFFIX,nbabot.net,全球加速
 DOMAIN-SUFFIX,newsfeed.com,全球加速
