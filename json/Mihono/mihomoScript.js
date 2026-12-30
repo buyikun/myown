@@ -252,7 +252,6 @@ DOMAIN,xsayang.fun,DIRECT
 DOMAIN-SUFFIX,joll.cc.cd,DIRECT
 
 #宸澄（embycc）
-DOMAIN,embycc.wybcs.work
 
 #mygo
 DOMAIN,mygo.agagag.eu.org
