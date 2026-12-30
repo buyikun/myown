@@ -172,6 +172,7 @@ DOMAIN,hxd.as174.de
 DOMAIN,cf.xmsl.org
 
 #iris
+DOMAIN-SUFFIX,irisyyds.com
 DOMAIN-SUFFIX,irisyyds.top
 DOMAIN-SUFFIX,iris520.vip
 
