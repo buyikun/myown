@@ -135,9 +135,6 @@ DOMAIN,www.cacapex.com
 #free
 DOMAIN,proc.xn--l9qyaz082a.cn
 
-#apop
-DOMAIN-KEYWORD,apopemby
-
 #公益网络
 DOMAIN,gy888.xyz
 
@@ -330,8 +327,6 @@ DOMAIN-KEYWORD,duboku,全球加速
 #emby
 
 #porn
-DOMAIN,pornemby.club,全球加速
-DOMAIN,misty.ltd,全球加速
 
 #起点
 DOMAIN-KEYWORD,test.28.al,全球加速
@@ -340,7 +335,6 @@ DOMAIN-KEYWORD,test.28.al,全球加速
 # DOMAIN-KEYWORD,pilipili,全球加速
 
 #纸片人
-DOMAIN,embyplus.org,全球加速
 
 #cc
 # DOMAIN-SUFFIX,carryz.net,全球加速
@@ -360,9 +354,6 @@ DOMAIN,vercel.buyikun.dpdns.org,美国节点
 
 #dpdns.org
 #DOMAIN-SUFFIX,dpdns.org,美国节点
-
-#sntp
-DOMAIN,lite.cn2gias.UK,美国节点
 
 #todb
 DOMAIN,playback.theotherdb.org,新加坡节点
@@ -1020,9 +1011,6 @@ IP-CIDR,184.173.128.0/17,全球加速,no-resolve
 IP-CIDR,208.43.122.128/27,全球加速,no-resolve
 IP-ASN,32934,全球加速,no-resolve
 
-#mygo
-DOMAIN,mygo3.agagag.eu.org
-
 #Cue（Manus）
 DOMAIN-SUFFIX,cue.im
 DOMAIN-SUFFIX,manus.im
@@ -1043,24 +1031,22 @@ DOMAIN,vlog.573193.xyz,unsure
 
 // Rule/unsure：尚未确定归属的域名
 const customRuleSourceUnsure = `
-#plex
-DOMAIN,plex.20120714.xyz
+#emby走代理
+#sntp
+DOMAIN,lite.cn2gias.uk
 
-#iris
-#琉璃门
-DOMAIN,iris.niceduck.lol
-#鸢尾
-DOMAIN-SUFFIX,pvq.cc
+#mygo海外线
+DOMAIN,mygo3.agagag.eu.org
 
-#yang
-DOMAIN-SUFFIX,iill.top
+#porn
+DOMAIN,pornemby.club
+DOMAIN,misty.ltd
 
-#nox
-DOMAIN,test.inemby.us.ci
+#纸片人
+DOMAIN,embyplus.org
 
-#fandai
-DOMAIN,emby.gszhou.dpdns.org,emos
-DOMAIN,fandai.buyikun.dpdns.org,emos
+#apop
+DOMAIN-KEYWORD,apopemby
 `;
 
 /**
