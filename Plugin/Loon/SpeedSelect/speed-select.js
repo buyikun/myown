@@ -60,7 +60,20 @@ async function runGroup(group) {
 (async function () {
   var groups = String(CFG.groups).split(",").map(function (s) { return s.trim(); }).filter(Boolean);
   var lines = [];
-  for (var i = 0; i < groups.length; i++) lines.push(await runGroup(groups[i]));
+  for (var i = 0; i < groups.length; i++) {
+    if (CFG.mode === "health") {
+      var cur = null; try { cur = $config.getPolicy(groups[i]); } catch (e) {}
+      if (cur) {
+        var h1 = await req(LAT_URL, cur, 5000);
+        if (!h1.err && h1.status) { console.log("[选优] 健康检查 " + groups[i] + " " + cur + " 正常 " + h1.ms + "ms"); continue; }
+        var h2 = await req(LAT_URL, cur, 5000);
+        if (!h2.err && h2.status) { console.log("[选优] 健康检查 " + groups[i] + " " + cur + " 复检正常"); continue; }
+        console.log("[选优] 健康检查 " + groups[i] + " " + cur + " 已失效，触发选优");
+      }
+    }
+    lines.push(await runGroup(groups[i]));
+  }
+  if (!lines.length) { $done({}); return; }
   try { $notification.post("节点选优完成", lines.join("\n"), ""); } catch (e) {}
   $done({});
 })();
