@@ -1037,16 +1037,6 @@ DOMAIN,lite.cn2gias.uk
 
 #mygo海外线
 DOMAIN,mygo3.agagag.eu.org
-
-#porn
-DOMAIN,pornemby.club
-DOMAIN,misty.ltd
-
-#纸片人
-DOMAIN,embyplus.org
-
-#apop
-DOMAIN-KEYWORD,apopemby
 `;
 
 /**
