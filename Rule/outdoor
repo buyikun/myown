@@ -21,8 +21,6 @@ DOMAIN-KEYWORD,duboku,全球加速
 #emby
 
 #porn
-DOMAIN,pornemby.club,全球加速
-DOMAIN,misty.ltd,全球加速
 
 #起点
 DOMAIN-KEYWORD,test.28.al,全球加速
@@ -31,7 +29,6 @@ DOMAIN-KEYWORD,test.28.al,全球加速
 # DOMAIN-KEYWORD,pilipili,全球加速
 
 #纸片人
-DOMAIN,embyplus.org,全球加速
 
 #cc
 # DOMAIN-SUFFIX,carryz.net,全球加速
@@ -51,9 +48,6 @@ DOMAIN,vercel.buyikun.dpdns.org,美国节点
 
 #dpdns.org
 #DOMAIN-SUFFIX,dpdns.org,美国节点
-
-#sntp
-DOMAIN,lite.cn2gias.UK,美国节点
 
 #todb
 DOMAIN,playback.theotherdb.org,新加坡节点
@@ -710,9 +704,6 @@ IP-CIDR,173.252.64.0/18,全球加速,no-resolve
 IP-CIDR,184.173.128.0/17,全球加速,no-resolve
 IP-CIDR,208.43.122.128/27,全球加速,no-resolve
 IP-ASN,32934,全球加速,no-resolve
-
-#mygo
-DOMAIN,mygo3.agagag.eu.org
 
 #Cue（Manus）
 DOMAIN-SUFFIX,cue.im
