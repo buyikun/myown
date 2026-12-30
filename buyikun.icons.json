@@ -123,6 +123,10 @@
       "url": "https://raw.githubusercontent.com/buyikun/myown/main/icon/Paypal.png"
     },
     {
+      "name": "PinDuoDuo.png",
+      "url": "https://raw.githubusercontent.com/buyikun/myown/main/icon/PinDuoDuo.png"
+    },
+    {
       "name": "Plex.png",
       "url": "https://raw.githubusercontent.com/buyikun/myown/main/icon/Plex.png"
     },
@@ -159,8 +163,16 @@
       "url": "https://raw.githubusercontent.com/buyikun/myown/main/icon/Taiwan.png"
     },
     {
+      "name": "Taobao.png",
+      "url": "https://raw.githubusercontent.com/buyikun/myown/main/icon/Taobao.png"
+    },
+    {
       "name": "Telegram.png",
       "url": "https://raw.githubusercontent.com/buyikun/myown/main/icon/Telegram.png"
+    },
+    {
+      "name": "Tieba.png",
+      "url": "https://raw.githubusercontent.com/buyikun/myown/main/icon/Tieba.png"
     },
     {
       "name": "TikTok.png",
@@ -183,8 +195,20 @@
       "url": "https://raw.githubusercontent.com/buyikun/myown/main/icon/United_States.png"
     },
     {
+      "name": "Weibo.png",
+      "url": "https://raw.githubusercontent.com/buyikun/myown/main/icon/Weibo.png"
+    },
+    {
+      "name": "XiaoHeiHe.png",
+      "url": "https://raw.githubusercontent.com/buyikun/myown/main/icon/XiaoHeiHe.png"
+    },
+    {
       "name": "YouTube.png",
       "url": "https://raw.githubusercontent.com/buyikun/myown/main/icon/YouTube.png"
+    },
+    {
+      "name": "Zhihu.png",
+      "url": "https://raw.githubusercontent.com/buyikun/myown/main/icon/Zhihu.png"
     },
     {
       "name": "apop.png",
