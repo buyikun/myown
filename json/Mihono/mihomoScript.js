@@ -183,7 +183,6 @@ DOMAIN-SUFFIX,guangyacdn.com,DIRECT
 #misty
 
 #emos
-DOMAIN,video.emos.best
 DOMAIN,clun.top
 
 #月饼
@@ -1025,7 +1024,7 @@ DOMAIN,gyks.cf,AWS-oi
 DOMAIN,sublink.cute-cloud.de,AWS-oi
 DOMAIN-KEYWORD,qingtian618,AWS-oi
 DOMAIN,mc.alger.fun,AWS-oi
-DOMAIN,vlog.573193.xyz,emby
+DOMAIN,vlog.573193.xyz,unsure
 `;
 
 // Rule/emby：尚未确定归属的域名
@@ -1042,6 +1041,9 @@ DOMAIN-SUFFIX,pvq.cc
 
 #marmot
 DOMAIN,media.20120714.xyz
+
+#emos
+DOMAIN,video.emos.best
 `;
 
 /**
