@@ -24,10 +24,13 @@ async function runGroup(group) {
   var nodes = subs.filter(function (s) { return s.type === "node"; }).map(function (s) { return s.name; });
   console.log("[选优] " + group + " 共 " + nodes.length + " 个节点，延迟预筛中");
   var lat = [];
-  for (var i = 0; i < nodes.length; i++) {
-    var r = await req(LAT_URL, nodes[i], 5000);
-    if (!r.err && r.status) lat.push({ name: nodes[i], ms: r.ms });
-    else console.log("[选优] 延迟失败 " + nodes[i] + " " + (r.err || r.status));
+  for (var i = 0; i < nodes.length; i += 4) {
+    var batch = nodes.slice(i, i + 4);
+    var rs = await Promise.all(batch.map(function (n) { return req(LAT_URL, n, 5000); }));
+    rs.forEach(function (r, k) {
+      if (!r.err && r.status) lat.push({ name: batch[k], ms: r.ms });
+      else console.log("[选优] 延迟失败 " + batch[k] + " " + (r.err || r.status));
+    });
   }
   lat.sort(function (a, b) { return a.ms - b.ms; });
   var cand = lat.slice(0, CFG.top);
