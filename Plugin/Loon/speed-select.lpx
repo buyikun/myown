@@ -11,4 +11,4 @@ mb = select,3,2,5,tag=单节点测速流量MB
 
 [Script]
 generic script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/SpeedSelect/speed-select.js, argument=[{groups},{top},{mb}], tag=节点下载选优, img-url=arrow.up.arrow.down.system, timeout=300
-cron "*/15 * * * *" script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/SpeedSelect/speed-select.js, argument=[{groups},{top},{mb},{"mode":"health"}], tag=节点选优健康检查, timeout=300
+cron "*/15 * * * *" script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/SpeedSelect/health.js, argument=[{groups},{top},{mb}], tag=节点选优健康检查, timeout=300
