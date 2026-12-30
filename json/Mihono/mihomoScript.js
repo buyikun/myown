@@ -1038,8 +1038,6 @@ DOMAIN,mygo3.agagag.eu.org
 
 #iris
 DOMAIN,iris.pvq.cc
-DOMAIN,iris.niceduck.lol
-DOMAIN-SUFFIX,pvq.cc
 `;
 
 /**
