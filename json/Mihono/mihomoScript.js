@@ -1044,6 +1044,8 @@ DOMAIN,media.20120714.xyz
 
 #emos
 DOMAIN,video.emos.best
+#宸澄
+DOMAIN,embycc.wybcs.work
 `;
 
 /**
