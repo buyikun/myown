@@ -172,6 +172,7 @@ DOMAIN,hxd.as174.de
 DOMAIN,cf.xmsl.org
 
 #iris
+DOMAIN,iris.pvq.cc
 DOMAIN,iris.niceduck.lol
 DOMAIN-SUFFIX,pvq.cc
 DOMAIN-SUFFIX,irisyyds.top
