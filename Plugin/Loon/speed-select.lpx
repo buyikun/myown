@@ -10,5 +10,5 @@ top = select,5,3,8,tag=下载测速候选数,desc=延迟预筛后取前几名做
 mb = select,3,2,5,tag=单节点测速流量MB
 
 [Script]
-generic script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/SpeedSelect/speed-select.js, argument=[{groups},{top},{mb}], tag=节点下载选优, img-url=arrow.up.arrow.down.system, timeout=300
-cron "*/15 * * * *" script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/SpeedSelect/health.js, argument=[{groups},{top},{mb}], tag=节点选优健康检查, timeout=300
+generic then script("https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/SpeedSelect/speed-select.js", {${groups}, ${top}, ${mb}}) with tag="节点下载选优", img_url="arrow.up.arrow.down.system", timeout=300
+cron "*/15 * * * *" then script("https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/SpeedSelect/health.js", {${groups}, ${top}, ${mb}}) with tag="节点选优健康检查", timeout=300
