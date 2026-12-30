@@ -19,7 +19,7 @@ const SOURCES = [
   { file: 'airport', varName: 'customRuleSourceAirport' },
   { file: 'direct', varName: 'customRuleSourceDirect' },
   { file: 'outdoor', varName: 'customRuleSourceOutdoor' },
-  { file: 'unsure', varName: 'customRuleSourceUnsure' },
+  { file: 'emby', varName: 'customRuleSourceEmby' },
 ];
 
 /** 读取规则文件：去 BOM、统一换行、去首尾空白 */
