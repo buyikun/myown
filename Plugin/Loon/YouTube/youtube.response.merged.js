@@ -1165,6 +1165,7 @@ function __second(__r) {
   const LIVE_BADGE = textEncoder.encode("youtube_outline_experimental/live_24pt");
   const IMMERSIVE_LIVE = textEncoder.encode("immersive_live");
   const PREMIUM_UPSELL = textEncoder.encode("PApremium_upsell");
+  const PRIMETIME_OFFER = textEncoder.encode("立即体验");
   const PREMIUM_BROWSE_ID = textEncoder.encode("SPunlimited");
   const PLAYABLES_BROWSE_ID = textEncoder.encode("FEmini_app_destination");
   function isAdLayout(eml, blockStore) {
@@ -1263,7 +1264,7 @@ function __second(__r) {
     return unknownFields(object).some(
       (field) =>
         field.wire === 2 &&
-        (containsMarker(field.data) ||
+        (containsMarker(field.data) || containsMarker(field.data, PRIMETIME_OFFER) ||
           (field.no === 325515470 && isPremiumBanner(field.data)) ||
           (field.no === 489973921 && isBlockedListItem(field.data, blockGames)) ||
           (blockStore && field.no === 400157044) ||
