@@ -1,17 +1,10 @@
 #!name=小黑盒签到
-#!desc=Paperclip 单独模块: 小黑盒签到。先打开小黑盒 App 进「我的 → 签到」页抓 Cookie(通知获取成功), 之后每天 08:20-08:51 随机时刻自动签到, 单独通知。
+#!desc=Paperclip 单独模块: 小黑盒签到。先打开小黑盒 App 进「我的 → 签到」页抓 Cookie(通知获取成功), 之后每天 08:20 触发、随机等 1-180 秒自动签到, 单独通知。
 #!author=MaYIHEI (拆分/Loon 适配: Uu1819, 随机延时包装: buyikun)
 #!icon=https://raw.githubusercontent.com/buyikun/myown/main/icon/XiaoHeiHe.png
 
 [Script]
-cron "20 8 * * *" script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/heybox-delay.js, tag=小黑盒签到, timeout=300, argument="merge=false&slot=0", img-url=https://raw.githubusercontent.com/buyikun/myown/main/icon/XiaoHeiHe.png
-cron "24 8 * * *" script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/heybox-delay.js, tag=小黑盒签到, timeout=300, argument="merge=false&slot=1", img-url=https://raw.githubusercontent.com/buyikun/myown/main/icon/XiaoHeiHe.png
-cron "28 8 * * *" script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/heybox-delay.js, tag=小黑盒签到, timeout=300, argument="merge=false&slot=2", img-url=https://raw.githubusercontent.com/buyikun/myown/main/icon/XiaoHeiHe.png
-cron "32 8 * * *" script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/heybox-delay.js, tag=小黑盒签到, timeout=300, argument="merge=false&slot=3", img-url=https://raw.githubusercontent.com/buyikun/myown/main/icon/XiaoHeiHe.png
-cron "36 8 * * *" script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/heybox-delay.js, tag=小黑盒签到, timeout=300, argument="merge=false&slot=4", img-url=https://raw.githubusercontent.com/buyikun/myown/main/icon/XiaoHeiHe.png
-cron "40 8 * * *" script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/heybox-delay.js, tag=小黑盒签到, timeout=300, argument="merge=false&slot=5", img-url=https://raw.githubusercontent.com/buyikun/myown/main/icon/XiaoHeiHe.png
-cron "44 8 * * *" script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/heybox-delay.js, tag=小黑盒签到, timeout=300, argument="merge=false&slot=6", img-url=https://raw.githubusercontent.com/buyikun/myown/main/icon/XiaoHeiHe.png
-cron "48 8 * * *" script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/heybox-delay.js, tag=小黑盒签到, timeout=300, argument="merge=false&slot=7", img-url=https://raw.githubusercontent.com/buyikun/myown/main/icon/XiaoHeiHe.png
+cron "20 8 * * *" script-path=https://raw.githubusercontent.com/buyikun/myown/main/Plugin/Loon/heybox-delay.js, tag=小黑盒签到, timeout=300, argument="merge=false", img-url=https://raw.githubusercontent.com/buyikun/myown/main/icon/XiaoHeiHe.png
 http-request ^https:\/\/api\.xiaoheihe\.cn\/task\/sign_list script-path=https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/app/heybox/heybox.js, requires-body=false, tag=小黑盒签到 Cookie, img-url=https://raw.githubusercontent.com/buyikun/myown/main/icon/XiaoHeiHe.png
 
 [Mitm]
